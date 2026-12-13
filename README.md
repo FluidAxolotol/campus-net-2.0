@@ -2,6 +2,8 @@
 
 校内网 2.0：一个把「校园工具 / 真题库 / 社区」做成真实全栈链路的课程项目。
 
+> **v1.1.0 更新**：新增校园公告（后台可发布/置顶/下线）、帖子详情与评论、评论审核、全站搜索、后台应用新增/编辑；学校改为只读绑定，清理了假指标和未实现的假入口。
+
 - 前端：原生 HTML + CSS + JavaScript（ES Module，无框架、无打包器）
 - 后端：Node.js 24 + Express 5
 - 数据库：MySQL 8
@@ -14,9 +16,9 @@
 
 | 角色 | 能力 |
 |---|---|
-| 游客 | 按学校浏览工具、真题列表、社区帖子；选择学校；不能下载/发帖/提问 |
-| 学生 | 注册（待审核）→ 登录 → 首页/应用/真题/社区 → 上传真题（待审核）→ 下载已通过真题 → 就真题问答 → 发帖/点赞 → 个人中心改资料/改密 |
-| 管理员 | 独立入口登录：密码 + 腾讯身份验证器动态码；首次登录强制改密 + 扫码绑定；审核注册；审核真题；管理帖子/纠错/找回密码；切换管理学校；查看审计日志；修改管理员密码 |
+| 游客 | 浏览工具、真题列表、社区帖子、公告和全站搜索；学校只读展示，不能切换；不能下载/发帖/评论/提问 |
+| 学生 | 注册（待审核）→ 登录 → 首页/应用/真题/社区/公告 → 上传真题（待审核）→ 下载已通过真题 → 就真题问答 → 发帖/点赞/评论 → 删除自己的帖子/评论 → 个人中心改资料/改密 |
+| 管理员 | 独立入口登录：密码 + 腾讯身份验证器动态码；首次登录强制改密 + 扫码绑定；审核注册；审核真题；管理帖子/评论/公告/应用（新增、编辑、置顶、上下架）/纠错/找回密码；切换管理学校；查看审计日志；修改管理员密码 |
 
 学校隔离是硬约束：每条业务 SQL 都带 `school_id`；学生的学校来自服务端会话，管理员的学校来自管理员会话中的 `currentSchoolId`。前端传 `schoolId` 不能越权，跨校资源统一返回 404。
 
@@ -57,13 +59,14 @@ Nginx ── 静态文件（web/）
 ```text
 campus-net-2.0/
 ├── web/                      # 前端（Nginx 静态根目录）
-│   ├── *.html                # 14 个页面
+│   ├── *.html                # 17 个页面（含搜索/公告/帖子详情）
 │   └── assets/
 │       ├── tokens.css        # 设计令牌
 │       ├── site.css          # 动态组件样式
+│       ├── content.css       # 新增页面共用布局
 │       └── js/
 │           ├── api.js        # 统一 fetch / CSRF / 上传 / 下载
-│           ├── auth.js       # 登录态、学校切换、导航
+│           ├── auth.js       # 登录态、只读学校、导航、全局搜索
 │           ├── ui.js         # DOM、toast、弹窗、状态
 │           └── pages/*.js    # 一页一模块
 ├── server/                   # 后端
@@ -73,10 +76,10 @@ campus-net-2.0/
 │   │   ├── config/env.js     # 环境变量
 │   │   ├── db/pool.js        # 连接池与事务
 │   │   ├── middleware/       # 会话、CSRF、鉴权、限流、错误
-│   │   ├── modules/          # auth / admin-auth / home / apps / exams / qa / posts / profile / admin
+│   │   ├── modules/          # auth / admin-auth / home / announcements / apps / exams / qa / posts / profile / admin
 │   │   └── utils/            # 密码、TOTP、AES、序列化、文件、校验
-│   ├── sql/001_init.sql      # MySQL 8 表结构
-│   ├── scripts/              # migrate / seed / dev-totp / smoke
+│   ├── sql/                  # 001 基础表 + 002 公告/评论表
+│   ├── scripts/              # migrate / seed / clean-demo / dev-totp / smoke
 │   ├── test/                 # 单元 + 集成测试
 │   └── uploads/              # 文件目录（gitignore）
 ├── deploy/
@@ -146,6 +149,8 @@ npm run dev
 | 学生（已审核） | `lily@mail.scut.edu.cn` | `Student@2026` | 华南理工大学 |
 | 学生（待审核） | `pending@mail.sysu.edu.cn` | `Student@2026` | 用来演示后台注册审核 |
 
+> 以上是本地 `npm run seed` 生成的虚构演示账号；生产部署不要运行 `seed`，管理员初始密码由服务器 `.env` 的 `ADMIN_DEFAULT_PASSWORD` 决定。
+
 管理员首次登录流程：
 
 1. 选择学校，输入 `campusadmin / Admin@2026`；
@@ -170,17 +175,22 @@ npm run dev:totp
 | 原生 HTML/CSS/JS，无框架 | `web/`，所有页面；共享模块在 `web/assets/js/` |
 | Node + Express 后端 | `server/src/app.js`、`server/src/modules/` |
 | Nginx 前置代理，动态请求转 Express | `deploy/nginx/*.conf`、Docker `nginx` 服务 |
-| MySQL 8 | `server/sql/001_init.sql`、`server/src/db/pool.js` |
+| MySQL 8 | `server/sql/001_init.sql`、`002_announcements_comments.sql`、`server/src/db/pool.js` |
 | 学校数据隔离 | 每张业务表带 `school_id`；组合外键；`resolveSchool()`、`requireAdminActive`；跨校 404 |
+| 学校只读绑定 | 登录用户学校来自会话；游客只展示默认第一所，不提供切换；注册时决定学校 |
 | 管理员登录动态密码（腾讯身份认证小程序） | `server/src/modules/admin-auth/`；标准 TOTP，二维码用 `qrcode` 生成；腾讯身份验证器扫码 |
 | 注册用户需要审核 | `users.status = pending`；管理员 `/api/admin/registrations/:id/approve` |
-| 现有 14 个页面 | `web/`，保留原视觉，改为真实数据渲染 |
+| 校园公告 | `web/announcements.html`、`server/src/modules/announcements/`、后台公告 CRUD 与审计 |
+| 帖子详情/评论 | `web/post.html`、`post_comments` 表、事务维护 `posts.comment_count`、评论审核 |
+| 全站搜索 | `web/search.html` 聚合应用/真题/帖子/公告四个公开接口 |
+| 后台内容管理 | 公告发布/置顶/下线；应用新增/编辑；评论隐藏/恢复；均写审计 |
+| 现有 17 个页面 | `web/`，保留原视觉，改为真实数据渲染 |
 
 课程材料里的 P0 取舍也保留了：
 
 - 不做真实邮件服务：找回密码改为「提交申请 → 管理员生成临时密码」；
 - 不做真实 AI：真题问答为规则生成演示版，明确标注；
-- 收藏、评论等 P1 功能不假装实现，前台会提示「P1 未实现」；
+- 评论、公告、全站搜索已在 v1.1 实现；收藏、帖子编辑仍不在范围，前台不再显示假入口；
 - 管理员是平台级账号，登录后选择 `currentSchoolId`，后台操作只作用于当前学校。
 
 ## 6. 测试与验证
@@ -204,7 +214,10 @@ npm run smoke              # 真实 Edge/Chrome 打开页面，收集 JS 错误
 - TOTP 同码重放返回 401；
 - PDF 上传 → 管理员审核 → 本人下载 → 跨校 404；
 - 伪造 `.pdf` 的文本文件被魔数校验拒绝；
-- 真题问答登录与学校隔离。
+- 真题问答登录与学校隔离；
+- 公告 CRUD、草稿不公开、跨校 404；
+- 帖子详情、评论计数事务、评论审核、作者删帖/删评论权限；
+- 真题筛选来自真实已审核数据、管理员新增/编辑应用。
 
 测试库独立：`DB_NAME=campus2_test`，测试前会清表重建，不碰演示数据。
 
@@ -225,7 +238,10 @@ npm run smoke              # 真实 Edge/Chrome 打开页面，收集 JS 错误
 - systemd：[`deploy/systemd/campus-api.service`](deploy/systemd/campus-api.service)
 - 发布/健康检查/备份：[`deploy/scripts/`](deploy/scripts/)
 - 生产上传目录放在 `/srv/campus2.0/shared/uploads`，不在 web 根目录；
-- 加 HTTPS 后 Cookie 会带上 `Secure`，Express 开启 `trust proxy`。
+- 加 HTTPS 后 Cookie 会带上 `Secure`，Express 开启 `trust proxy`；
+- v1.1.0 升级只需 `npm run migrate`（自动执行 002），**不要**再跑 `npm run seed` 或 `seed:admin`；
+- 如果旧演示库有预置的假浏览/下载/点赞数字，可先备份再执行 `npm run clean:demo -- --yes`；
+- 共享服务器的完整发布步骤见 [`docs/05-部署运行.md`](docs/05-部署运行.md)，环境模板在 [`deploy/env/aliyun-ip.env.example`](deploy/env/aliyun-ip.env.example)。
 
 ## 9. 学习建议
 

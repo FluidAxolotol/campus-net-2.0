@@ -176,6 +176,9 @@ async function main() {
     await openPage(browser, 'app-detail', '/app-detail.html?id=1', '#app-steps li');
     await openPage(browser, 'exam-lib', '/exam-lib.html', '#exam-list .exam');
     await openPage(browser, 'community', '/community.html', '#community-feed .postcard');
+    await openPage(browser, 'announcements', '/announcements.html', '.announce-item');
+    await openPage(browser, 'search', '/search.html?q=高数', '.group');
+    await openPage(browser, 'post', '/post.html?id=1', '#post-title');
     await openPage(browser, 'register', '/register.html', '#school option');
     await openPage(browser, 'forgot-password', '/forgot-password.html', '#school option');
     await openPage(browser, 'guest-gate', '/guest-gate.html', 'h1');
@@ -200,6 +203,22 @@ async function main() {
     await adminPage.click('.side a[data-tab="security"]');
     await adminPage.waitForSelector('#admin-main .admin-form-field', { timeout: 12_000 });
     await adminPage.screenshot({ path: path.join(SHOT_DIR, 'admin-security.png'), fullPage: true });
+
+    await adminPage.click('.side a[data-tab="announcements"]');
+    await adminPage.waitForFunction(
+      () => document.querySelector('.side a[data-tab="announcements"]').classList.contains('on')
+        && document.querySelector('#admin-main .panel'),
+      { timeout: 12_000 },
+    );
+    await adminPage.screenshot({ path: path.join(SHOT_DIR, 'admin-announcements.png'), fullPage: true });
+
+    await adminPage.click('.side a[data-tab="comments"]');
+    await adminPage.waitForFunction(
+      () => document.querySelector('.side a[data-tab="comments"]').classList.contains('on')
+        && document.querySelector('#admin-main .panel'),
+      { timeout: 12_000 },
+    );
+    await adminPage.screenshot({ path: path.join(SHOT_DIR, 'admin-comments.png'), fullPage: true });
     console.log('✓ 管理端标签页');
   } finally {
     await browser.close();

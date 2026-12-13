@@ -143,6 +143,23 @@ async function ensureApp({ schoolId, schoolName, title, category, summary, icon,
   return result.insertId;
 }
 
+// ---------- 公告 ----------
+async function ensureAnnouncement({ schoolId, title, content, pinned = false }) {
+  const existing = await queryOne(
+    'SELECT id FROM announcements WHERE school_id = ? AND title = ? LIMIT 1',
+    [schoolId, title],
+  );
+  if (existing) return existing.id;
+
+  const result = await query(
+    `INSERT INTO announcements
+       (school_id, title, content, pinned, status, published_at)
+     VALUES (?, ?, ?, ?, 'published', UTC_TIMESTAMP(3))`,
+    [schoolId, title, content, pinned ? 1 : 0],
+  );
+  return result.insertId;
+}
+
 // ---------- 真题文件 ----------
 async function ensureExam({ schoolId, uploaderId, title, subject, college, semester, examType, hasAnswer, status = 'approved', downloadCount = 0 }) {
   const existing = await queryOne(
@@ -236,6 +253,38 @@ async function ensurePost({ schoolId, boardId, authorId, title, content, likes =
   return postId;
 }
 
+// ---------- 评论 ----------
+async function ensureComment({ schoolId, postId, authorId, content }) {
+  const existing = await queryOne(
+    `SELECT id FROM post_comments
+      WHERE school_id = ? AND post_id = ? AND author_id = ? AND content = ?
+      LIMIT 1`,
+    [schoolId, postId, authorId, content],
+  );
+
+  let commentId = existing?.id;
+  if (!commentId) {
+    const result = await query(
+      `INSERT INTO post_comments (school_id, post_id, author_id, content)
+       VALUES (?, ?, ?, ?)`,
+      [schoolId, postId, authorId, content],
+    );
+    commentId = result.insertId;
+  }
+
+  // 让 comment_count 始终等于真实可见评论数
+  await query(
+    `UPDATE posts
+        SET comment_count = (
+          SELECT COUNT(*) FROM post_comments
+           WHERE post_id = ? AND school_id = ? AND status = 'published'
+        )
+      WHERE id = ? AND school_id = ?`,
+    [postId, schoolId, postId, schoolId],
+  );
+  return commentId;
+}
+
 // ---------- 主流程 ----------
 export async function seedDemoData() {
   const schools = [];
@@ -281,7 +330,7 @@ export async function seedDemoData() {
       category: '企微导航',
       summary: '企微入口太多找不到？告诉你每个办事的应用入口和菜单路径，一步步走。',
       icon: '🧭',
-      views: 2300,
+      views: 0,
     });
     await ensureApp({
       schoolId: school.id,
@@ -290,7 +339,7 @@ export async function seedDemoData() {
       category: '寻搭子',
       summary: '蓝桥杯/数模/ACM 想组队？报上竞赛与方向，帮你匹配同校的潜在队友。',
       icon: '🤝',
-      views: 1800,
+      views: 0,
     });
     await ensureApp({
       schoolId: school.id,
@@ -299,7 +348,7 @@ export async function seedDemoData() {
       category: '学习',
       summary: '输入「周三 3–4 节」，列出所有空闲教室。自习不用碰运气。',
       icon: '🏫',
-      views: 1500,
+      views: 0,
     });
     await ensureApp({
       schoolId: school.id,
@@ -308,7 +357,7 @@ export async function seedDemoData() {
       category: '生活',
       summary: '丢了黑色雨伞？描述特征，自动匹配招领帖和保卫处记录。',
       icon: '☔',
-      views: 986,
+      views: 0,
     });
     await ensureApp({
       schoolId: school.id,
@@ -317,7 +366,23 @@ export async function seedDemoData() {
       category: '效率',
       summary: '输入成绩和学分，算 GPA、看排名变化，还能做「如果考好一门」的推演。',
       icon: '🧮',
-      views: 658,
+      views: 0,
+    });
+
+    // 公告：每所学校都有置顶使用说明 + 审核说明
+    await ensureAnnouncement({
+      schoolId: school.id,
+      title: `${school.name}校内网使用说明`,
+      content: '校内网 2.0 已上线：应用中心、真题库、校园社区都按学校隔离。\n\n'
+        + '请使用校园邮箱注册，管理员审核通过后即可登录；登录后可上传真题、发帖和评论。',
+      pinned: true,
+    });
+    await ensureAnnouncement({
+      schoolId: school.id,
+      title: '真题上传与审核说明',
+      content: '真题提交后进入「待审核」，管理员通常在 48 小时内处理。\n\n'
+        + '审核进度可以在上传页或个人中心查看；审核通过后本校同学登录即可下载。',
+      pinned: false,
     });
 
     const secondhand = boards.find((b) => b.code === 'secondhand');
@@ -327,36 +392,55 @@ export async function seedDemoData() {
     const authorId = school.id === sysu.id ? alice : (school.id === scut.id ? lily : dora);
     const otherId = school.id === sysu.id ? bob : (school.id === scut.id ? lily : dora);
 
-    await ensurePost({
+    // 演示数据不预置点赞/浏览/下载数字；所有计数都由真实操作产生
+    const postSecondhand = await ensurePost({
       schoolId: school.id, boardId: secondhand.id, authorId,
       title: '9 成新台灯 ¥30，毕业出',
       content: '宿舍搬迁出清，明基 ScreenBar 屏幕挂灯，用了不到一年，无划痕。东校区 8 栋自提，可小刀～',
-      likes: otherId === authorId ? [] : [otherId],
     });
-    await ensurePost({
+    const postLost = await ensurePost({
       schoolId: school.id, boardId: lost.id, authorId: otherId,
       title: '捡到一张校园卡，已交保卫处',
       content: '中午在文科楼 3 楼自习区捡到。已交到保卫处失物招领窗口，失主带证件去认领即可。',
-      likes: otherId === authorId ? [] : [authorId],
     });
-    await ensurePost({
+    const postStudy = await ensurePost({
       schoolId: school.id, boardId: study.id, authorId,
       title: '高数期中复习小组招人（剩 2 席）',
       content: '打算用真题库里的 2024/2025 两年卷子做两轮刷题，每周三晚图书馆研讨间。感兴趣的评论区 +1。',
     });
+
+    // 评论是真实内容；中山大学有两个演示学生，方便演示互动
+    if (school.id === sysu.id) {
+      await ensureComment({
+        schoolId: school.id, postId: postSecondhand, authorId: bob,
+        content: '台灯还在吗？可以周末自提。',
+      });
+      await ensureComment({
+        schoolId: school.id, postId: postSecondhand, authorId: alice,
+        content: '在的，周六下午都可以。',
+      });
+      await ensureComment({
+        schoolId: school.id, postId: postLost, authorId: alice,
+        content: '谢谢同学，已转告失主去保卫处认领。',
+      });
+      await ensureComment({
+        schoolId: school.id, postId: postStudy, authorId: bob,
+        content: '算我一个，周三晚上七点到。',
+      });
+    }
 
     // 每所学校至少两份审核通过的真题 + 一份待审核（中山大学）
     await ensureExam({
       schoolId: school.id, uploaderId: authorId,
       title: '高等数学 A（一）· 2025 秋期末', subject: '高等数学 A（一）',
       college: '数学学院', semester: '2025 秋', examType: '期末',
-      hasAnswer: true, status: 'approved', downloadCount: 518,
+      hasAnswer: true, status: 'approved', downloadCount: 0,
     });
     await ensureExam({
       schoolId: school.id, uploaderId: otherId,
       title: '数据结构 · 2025 春期末', subject: '数据结构',
       college: '计算机学院', semester: '2025 春', examType: '期末',
-      hasAnswer: true, status: 'approved', downloadCount: 342,
+      hasAnswer: true, status: 'approved', downloadCount: 0,
     });
     if (school.id === sysu.id) {
       await ensureExam({
@@ -369,7 +453,7 @@ export async function seedDemoData() {
         schoolId: school.id, uploaderId: alice,
         title: '操作系统 · 2024 秋期末', subject: '操作系统',
         college: '计算机学院', semester: '2024 秋', examType: '期末',
-        hasAnswer: false, status: 'approved', downloadCount: 207,
+        hasAnswer: false, status: 'approved', downloadCount: 0,
       });
 
       const existingCorrection = await queryOne(

@@ -1,6 +1,6 @@
 {
   "name": "campus-net-2.0-server",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "description": "校内网 2.0：Express + MySQL 全栈课程项目",
   "type": "module",
@@ -13,9 +13,10 @@
     "migrate": "node scripts/migrate.js",
     "seed": "node scripts/seed.js",
     "seed:admin": "node scripts/seed-admin.js",
+    "clean:demo": "node scripts/clean-demo-metrics.js",
     "dev:totp": "node scripts/dev-totp.js",
     "test:unit": "node --test test/unit/crypto.test.js test/unit/serializers.test.js",
-    "test:integration": "cross-env NODE_ENV=test DB_NAME=campus2_test DB_PORT=3308 RATE_LIMIT_DISABLED=1 USE_X_ACCEL=false UPLOAD_DIR=./test/uploads node --test --test-concurrency=1 test/integration/auth.test.js test/integration/security.test.js test/integration/exams.test.js",
+    "test:integration": "cross-env NODE_ENV=test DB_NAME=campus2_test DB_PORT=3308 RATE_LIMIT_DISABLED=1 USE_X_ACCEL=false UPLOAD_DIR=./test/uploads node --test --test-concurrency=1 test/integration/auth.test.js test/integration/security.test.js test/integration/exams.test.js test/integration/content.test.js",
     "test": "npm run test:unit && npm run test:integration",
     "smoke": "node scripts/smoke-frontend.mjs"
   },

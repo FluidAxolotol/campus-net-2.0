@@ -43,8 +43,16 @@ export async function resetDatabase() {
       await connection.query(`DROP TABLE IF EXISTS \`${table.name}\``);
     }
     await connection.query("SET FOREIGN_KEY_CHECKS = 1");
-    const schema = await fs.readFile(path.join(serverRoot, 'sql/001_init.sql'), 'utf8');
-    await connection.query(schema);
+
+    // 按文件名顺序执行全部迁移，新增 002、003… 会自动纳入测试库
+    const sqlDir = path.join(serverRoot, 'sql');
+    const files = (await fs.readdir(sqlDir))
+      .filter((name) => name.endsWith('.sql'))
+      .sort();
+    for (const file of files) {
+      const schema = await fs.readFile(path.join(sqlDir, file), 'utf8');
+      await connection.query(schema);
+    }
   } finally {
     await connection.end();
   }

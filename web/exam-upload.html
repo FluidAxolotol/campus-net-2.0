@@ -268,6 +268,57 @@
       font-weight: 600;
       cursor: pointer;
     }
+
+    /* ============================================================
+       我的上传记录：把审核进度放在提交表单下面
+       ============================================================ */
+    .my-uploads {
+      margin-top: 18px;
+    }
+
+    .my-uploads h2 {
+      margin: 0 0 4px;
+      font-size: 16px;
+    }
+
+    .mini-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin: 12px 0;
+    }
+
+    .mini-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      border: 1px solid var(--line);
+      border-radius: var(--r-md);
+      padding: 10px 12px;
+      font-size: 12.5px;
+    }
+
+    .mini-item .t {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .mini-item b {
+      display: block;
+      font-size: 13px;
+    }
+
+    .mini-item .meta {
+      color: var(--ink-3);
+      font-size: 11.5px;
+    }
+
+    .st {
+      font-size: 10.5px;
+      padding: 1px 9px;
+      border-radius: var(--r-pill);
+      white-space: nowrap;
+    }
   </style>
 </head>
 <body>
@@ -283,7 +334,8 @@
       <a href="app-center.html">应用中心</a>
       <a href="exam-lib.html" class="on">真题库</a>
       <a href="community.html">校园社区</a>
-      <button class="school" type="button">🏫 中山大学 ▾</button>
+      <a href="announcements.html">公告</a>
+      <span class="school site-school-pill" id="school-pill">🏫 加载中…</span>
     </nav>
   </header>
 
@@ -320,12 +372,9 @@
         </div>
         <div class="field">
           <label for="college">学院 <span class="req">*</span></label>
-          <select id="college">
-            <option>计算机学院</option>
-            <option>数学学院</option>
-            <option>软件学院</option>
-            <option>外国语学院</option>
-          </select>
+          <input id="college" type="text" list="college-options" placeholder="如：计算机学院">
+          <datalist id="college-options"></datalist>
+          <div class="hint">选项来自本校已通过审核的真题，也可以手动填写</div>
         </div>
       </div>
 
@@ -387,8 +436,15 @@
         <button class="primary" id="upload-btn" type="submit">提交审核</button>
       </div>
 
-      <div class="hint">管理员将在 48 小时内完成审核；审核通过后对全校可见。你也可以在个人中心查看审核状态。</div>
+      <div class="hint">管理员将在 48 小时内完成审核；审核通过后对全校可见。审核进度见下方记录。</div>
     </form>
+
+    <section class="panel my-uploads" id="my-uploads-panel" hidden>
+      <h2>📋 我的上传与审核进度</h2>
+      <div class="hint">显示最近 5 份；完整列表在个人中心。</div>
+      <div class="mini-list" id="my-uploads-list"></div>
+      <div class="hint"><a href="profile.html#my-exams" style="color:var(--brand);text-decoration:none;font-weight:600;">去个人中心查看全部 ›</a></div>
+    </section>
 
   </main>
 

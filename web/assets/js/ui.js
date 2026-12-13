@@ -94,6 +94,11 @@ const ERROR_TEXT = {
   FILE_TOO_LARGE: '文件超过 20MB 限制',
   FILE_TYPE_INVALID: '只支持 PDF / JPG / PNG',
   EXAM_ALREADY_REVIEWED: '这条真题已经审核过了',
+  POST_NOT_FOUND: '帖子不存在或已删除',
+  COMMENT_NOT_FOUND: '评论不存在或已删除',
+  COMMENT_DELETED: '用户已删除的评论不能恢复',
+  ANNOUNCEMENT_NOT_FOUND: '公告不存在或已下线',
+  APP_NOT_FOUND: '应用不存在或已下架',
   FORBIDDEN: '没有权限',
   NOT_FOUND: '资源不存在',
 };
@@ -150,6 +155,7 @@ export function statusLabels(status) {
     rejected: '已驳回',
     active: '正常',
     disabled: '已停用',
+    draft: '草稿',
     published: '已发布',
     hidden: '已隐藏',
     deleted: '已删除',
@@ -186,7 +192,12 @@ export function openDialog({ title, message = '', fields = [], confirmText = '�
       const id = `dlg-${field.name}-${Math.random().toString(36).slice(2, 7)}`;
       let input;
       if (field.type === 'textarea') {
-        input = el('textarea', { id, class: 'dialog-input', rows: 4, placeholder: field.placeholder || '' });
+        input = el('textarea', {
+          id,
+          class: 'dialog-input',
+          rows: field.rows || 4,
+          placeholder: field.placeholder || '',
+        });
       } else if (field.type === 'select') {
         input = el('select', { id, class: 'dialog-input' });
         for (const [value, label] of field.options || []) {

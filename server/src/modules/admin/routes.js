@@ -12,6 +12,7 @@ import { parse, numericId, paginationFrom } from '../../utils/validate.js';
 import {
   formatRegistration, formatExam, formatPost, formatCorrection,
   formatResetRequest, formatAudit, formatApp, formatSchool,
+  formatAnnouncement, formatComment,
 } from '../../utils/serializers.js';
 import { hashPassword, generateTempPassword } from '../../utils/crypto.js';
 import { AppError } from '../../utils/errors.js';
@@ -339,6 +340,132 @@ adminRouter.post('/posts/:id/status', async (req, res) => {
   res.json({ data: { message: '帖子状态已更新' } });
 });
 
+// ---------------- 评论管理 ----------------
+adminRouter.get('/comments', async (req, res) => {
+  const schoolId = req.currentSchool.id;
+  const status = parse(
+    z.enum(['all', 'published', 'hidden', 'deleted']),
+    req.query.status || 'published',
+  );
+  const postId = req.query.postId ? parse(numericId, req.query.postId) : null;
+  const { page, pageSize, offset } = paginationFrom(req.query);
+
+  const where = ['c.school_id = ?'];
+  const params = [schoolId];
+  if (status !== 'all') {
+    where.push('c.status = ?');
+    params.push(status);
+  }
+  if (postId) {
+    where.push('c.post_id = ?');
+    params.push(postId);
+  }
+  const whereSql = where.join(' AND ');
+
+  const [rows, countRow] = await Promise.all([
+    query(
+      `SELECT c.id, c.post_id, c.author_id, c.content, c.status,
+              c.created_at, c.updated_at,
+              p.title AS post_title, u.display_name AS author_name
+         FROM post_comments c
+         JOIN posts p ON p.id = c.post_id AND p.school_id = c.school_id
+         JOIN users u ON u.id = c.author_id AND u.school_id = c.school_id
+        WHERE ${whereSql}
+        ORDER BY c.created_at DESC, c.id DESC
+        LIMIT ${pageSize} OFFSET ${offset}`,
+      params,
+    ),
+    queryOne(`SELECT COUNT(*) AS n FROM post_comments c WHERE ${whereSql}`, params),
+  ]);
+
+  const total = Number(countRow?.n) || 0;
+  res.json({
+    data: rows.map((row) => ({
+      ...formatComment(row),
+      post: { id: row.post_id, title: row.post_title },
+    })),
+    meta: { page, pageSize, total, totalPages: Math.max(1, Math.ceil(total / pageSize)) },
+  });
+});
+
+const commentStatusSchema = z.object({
+  status: z.enum(['published', 'hidden']),
+});
+
+adminRouter.post('/comments/:id/status', async (req, res) => {
+  const id = parse(numericId, req.params.id);
+  const schoolId = req.currentSchool.id;
+  const input = parse(commentStatusSchema, req.body);
+
+  const commentCount = await withTransaction(async (conn) => {
+    const [commentRows] = await conn.execute(
+      `SELECT id, post_id, status
+         FROM post_comments
+        WHERE id = ? AND school_id = ?
+        FOR UPDATE`,
+      [id, schoolId],
+    );
+    if (!commentRows.length) {
+      throw new AppError(404, 'COMMENT_NOT_FOUND', '评论不存在');
+    }
+
+    const comment = commentRows[0];
+    if (comment.status === 'deleted') {
+      throw new AppError(409, 'COMMENT_DELETED', '用户已删除的评论不能恢复');
+    }
+
+    const [postRows] = await conn.execute(
+      'SELECT id FROM posts WHERE id = ? AND school_id = ? FOR UPDATE',
+      [comment.post_id, schoolId],
+    );
+    if (!postRows.length) throw new AppError(404, 'POST_NOT_FOUND', '帖子不存在');
+
+    if (comment.status !== input.status) {
+      await conn.execute(
+        'UPDATE post_comments SET status = ? WHERE id = ? AND school_id = ?',
+        [input.status, id, schoolId],
+      );
+      if (input.status === 'published') {
+        await conn.execute(
+          'UPDATE posts SET comment_count = comment_count + 1 WHERE id = ? AND school_id = ?',
+          [comment.post_id, schoolId],
+        );
+      } else {
+        await conn.execute(
+          `UPDATE posts
+              SET comment_count = GREATEST(comment_count - 1, 0)
+            WHERE id = ? AND school_id = ?`,
+          [comment.post_id, schoolId],
+        );
+      }
+
+      await writeAudit(conn, {
+        schoolId,
+        actorType: 'admin',
+        actorId: req.admin.id,
+        action: input.status === 'published' ? 'comment.published' : 'comment.hidden',
+        targetType: 'comment',
+        targetId: id,
+        detail: { postId: comment.post_id },
+        ip: req.ip,
+      });
+    }
+
+    const [countRows] = await conn.execute(
+      'SELECT comment_count FROM posts WHERE id = ? AND school_id = ?',
+      [comment.post_id, schoolId],
+    );
+    return Number(countRows[0].comment_count);
+  });
+
+  res.json({
+    data: {
+      message: input.status === 'published' ? '评论已恢复' : '评论已隐藏',
+      commentCount,
+    },
+  });
+});
+
 // ---------------- 纠错反馈 ----------------
 adminRouter.get('/corrections', async (req, res) => {
   const schoolId = req.currentSchool.id;
@@ -546,6 +673,119 @@ adminRouter.get('/apps', async (req, res) => {
   });
 });
 
+const appStepsSchema = z.array(z.object({
+  title: z.string().trim().min(1, '步骤标题不能为空').max(120, '步骤标题过长'),
+  hint: z.string().trim().max(255, '步骤说明最多 255 字').optional().default(''),
+})).min(1, '至少写一个步骤').max(20, '最多 20 个步骤');
+
+const appCreateSchema = z.object({
+  title: z.string().trim().min(2, '标题至少 2 个字').max(120, '标题最多 120 字'),
+  category: z.string().trim().min(1, '请填写分类').max(40, '分类最多 40 字'),
+  summary: z.string().trim().min(1, '请填写简介').max(255, '简介最多 255 字'),
+  icon: z.string().trim().min(1, '请填写图标').max(16, '图标最多 16 个字符').default('🧭'),
+  steps: appStepsSchema,
+  status: z.enum(['active', 'hidden']).default('active'),
+});
+
+adminRouter.post('/apps', async (req, res) => {
+  const schoolId = req.currentSchool.id;
+  const input = parse(appCreateSchema, req.body);
+
+  const id = await withTransaction(async (conn) => {
+    const [result] = await conn.execute(
+      `INSERT INTO apps (school_id, title, category, summary, icon, steps, status)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      [
+        schoolId,
+        input.title,
+        input.category,
+        input.summary,
+        input.icon,
+        JSON.stringify(input.steps),
+        input.status,
+      ],
+    );
+    await writeAudit(conn, {
+      schoolId,
+      actorType: 'admin',
+      actorId: req.admin.id,
+      action: 'app.create',
+      targetType: 'app',
+      targetId: result.insertId,
+      detail: { title: input.title, category: input.category },
+      ip: req.ip,
+    });
+    return result.insertId;
+  });
+
+  res.status(201).json({ data: { id, message: '应用已创建' } });
+});
+
+const appUpdateSchema = z.object({
+  title: z.string().trim().min(2, '标题至少 2 个字').max(120, '标题最多 120 字').optional(),
+  category: z.string().trim().min(1, '请填写分类').max(40, '分类最多 40 字').optional(),
+  summary: z.string().trim().min(1, '请填写简介').max(255, '简介最多 255 字').optional(),
+  icon: z.string().trim().min(1, '请填写图标').max(16, '图标最多 16 个字符').optional(),
+  steps: appStepsSchema.optional(),
+  status: z.enum(['active', 'hidden']).optional(),
+});
+
+adminRouter.patch('/apps/:id', async (req, res) => {
+  const id = parse(numericId, req.params.id);
+  const schoolId = req.currentSchool.id;
+  const input = parse(appUpdateSchema, req.body);
+
+  const sets = [];
+  const params = [];
+  for (const [column, key] of [
+    ['title', 'title'],
+    ['category', 'category'],
+    ['summary', 'summary'],
+    ['icon', 'icon'],
+    ['status', 'status'],
+  ]) {
+    if (input[key] !== undefined) {
+      sets.push(`${column} = ?`);
+      params.push(input[key]);
+    }
+  }
+  if (input.steps !== undefined) {
+    sets.push('steps = ?');
+    params.push(JSON.stringify(input.steps));
+  }
+  if (!sets.length) {
+    throw new AppError(422, 'VALIDATION_FAILED', '没有要更新的内容');
+  }
+
+  await withTransaction(async (conn) => {
+    // 先锁行确认存在；不能用 affectedRows 判断，因为“内容没变化”时 MySQL 会返回 0
+    const [exists] = await conn.execute(
+      'SELECT id FROM apps WHERE id = ? AND school_id = ? FOR UPDATE',
+      [id, schoolId],
+    );
+    if (!exists.length) throw new AppError(404, 'APP_NOT_FOUND', '应用不存在');
+
+    params.push(id, schoolId);
+    await conn.execute(
+      `UPDATE apps SET ${sets.join(', ')} WHERE id = ? AND school_id = ?`,
+      params,
+    );
+
+    await writeAudit(conn, {
+      schoolId,
+      actorType: 'admin',
+      actorId: req.admin.id,
+      action: 'app.update',
+      targetType: 'app',
+      targetId: id,
+      detail: { fields: Object.keys(input).filter((key) => input[key] !== undefined) },
+      ip: req.ip,
+    });
+  });
+
+  res.json({ data: { message: '应用已更新' } });
+});
+
 adminRouter.post('/apps/:id/status', async (req, res) => {
   const id = parse(numericId, req.params.id);
   const schoolId = req.currentSchool.id;
@@ -568,6 +808,188 @@ adminRouter.post('/apps/:id/status', async (req, res) => {
     });
   });
   res.json({ data: { message: '应用状态已更新' } });
+});
+
+// ---------------- 校园公告 ----------------
+adminRouter.get('/announcements', async (req, res) => {
+  const schoolId = req.currentSchool.id;
+  const status = parse(
+    z.enum(['all', 'draft', 'published', 'hidden']),
+    req.query.status || 'all',
+  );
+  const { page, pageSize, offset } = paginationFrom(req.query);
+
+  const where = ['school_id = ?'];
+  const params = [schoolId];
+  if (status !== 'all') {
+    where.push('status = ?');
+    params.push(status);
+  }
+  const whereSql = where.join(' AND ');
+
+  const [rows, countRow] = await Promise.all([
+    query(
+      `SELECT id, school_id, title, content, pinned, status,
+              published_at, created_at, updated_at
+         FROM announcements
+        WHERE ${whereSql}
+        ORDER BY pinned DESC, COALESCE(published_at, created_at) DESC, id DESC
+        LIMIT ${pageSize} OFFSET ${offset}`,
+      params,
+    ),
+    queryOne(`SELECT COUNT(*) AS n FROM announcements WHERE ${whereSql}`, params),
+  ]);
+
+  const total = Number(countRow?.n) || 0;
+  res.json({
+    data: rows.map(formatAnnouncement),
+    meta: { page, pageSize, total, totalPages: Math.max(1, Math.ceil(total / pageSize)) },
+  });
+});
+
+const announcementCreateSchema = z.object({
+  title: z.string().trim().min(2, '标题至少 2 个字').max(160, '标题最多 160 字'),
+  content: z.string().trim().min(1, '请填写公告正文').max(10000, '公告正文最多 10000 字'),
+  pinned: z.preprocess(
+    (value) => value === true || value === 'true' || value === '1' || value === 'on',
+    z.boolean(),
+  ).default(false),
+  status: z.enum(['draft', 'published', 'hidden']).default('draft'),
+});
+
+adminRouter.post('/announcements', async (req, res) => {
+  const schoolId = req.currentSchool.id;
+  const input = parse(announcementCreateSchema, req.body);
+  const publishedAtSql = input.status === 'published' ? 'UTC_TIMESTAMP(3)' : 'NULL';
+
+  const id = await withTransaction(async (conn) => {
+    const [result] = await conn.execute(
+      `INSERT INTO announcements
+         (school_id, title, content, pinned, status, published_at, created_by, updated_by)
+       VALUES (?, ?, ?, ?, ?, ${publishedAtSql}, ?, ?)`,
+      [
+        schoolId,
+        input.title,
+        input.content,
+        input.pinned ? 1 : 0,
+        input.status,
+        req.admin.id,
+        req.admin.id,
+      ],
+    );
+    await writeAudit(conn, {
+      schoolId,
+      actorType: 'admin',
+      actorId: req.admin.id,
+      action: 'announcement.create',
+      targetType: 'announcement',
+      targetId: result.insertId,
+      detail: { title: input.title, status: input.status },
+      ip: req.ip,
+    });
+    return result.insertId;
+  });
+
+  res.status(201).json({ data: { id, message: '公告已创建' } });
+});
+
+const announcementUpdateSchema = z.object({
+  title: z.string().trim().min(2, '标题至少 2 个字').max(160, '标题最多 160 字').optional(),
+  content: z.string().trim().min(1, '请填写公告正文').max(10000, '公告正文最多 10000 字').optional(),
+  pinned: z.preprocess(
+    (value) => value === true || value === 'true' || value === '1' || value === 'on',
+    z.boolean(),
+  ).optional(),
+  status: z.enum(['draft', 'published', 'hidden']).optional(),
+});
+
+adminRouter.patch('/announcements/:id', async (req, res) => {
+  const id = parse(numericId, req.params.id);
+  const schoolId = req.currentSchool.id;
+  const input = parse(announcementUpdateSchema, req.body);
+
+  await withTransaction(async (conn) => {
+    const [rows] = await conn.execute(
+      'SELECT id, status FROM announcements WHERE id = ? AND school_id = ? FOR UPDATE',
+      [id, schoolId],
+    );
+    if (!rows.length) throw new AppError(404, 'ANNOUNCEMENT_NOT_FOUND', '公告不存在');
+
+    const sets = [];
+    const params = [];
+    if (input.title !== undefined) {
+      sets.push('title = ?');
+      params.push(input.title);
+    }
+    if (input.content !== undefined) {
+      sets.push('content = ?');
+      params.push(input.content);
+    }
+    if (input.pinned !== undefined) {
+      sets.push('pinned = ?');
+      params.push(input.pinned ? 1 : 0);
+    }
+    if (input.status !== undefined) {
+      sets.push('status = ?');
+      params.push(input.status);
+      // 从草稿/下线第一次发布时补发布时间；已发布的公告编辑时不改日期
+      if (input.status === 'published' && rows[0].status !== 'published') {
+        sets.push('published_at = UTC_TIMESTAMP(3)');
+      }
+    }
+    sets.push('updated_by = ?');
+    params.push(req.admin.id, id, schoolId);
+
+    await conn.execute(
+      `UPDATE announcements SET ${sets.join(', ')} WHERE id = ? AND school_id = ?`,
+      params,
+    );
+    await writeAudit(conn, {
+      schoolId,
+      actorType: 'admin',
+      actorId: req.admin.id,
+      action: 'announcement.update',
+      targetType: 'announcement',
+      targetId: id,
+      detail: {
+        fields: Object.keys(input).filter((key) => input[key] !== undefined),
+        status: input.status,
+      },
+      ip: req.ip,
+    });
+  });
+
+  res.json({ data: { message: '公告已更新' } });
+});
+
+adminRouter.delete('/announcements/:id', async (req, res) => {
+  const id = parse(numericId, req.params.id);
+  const schoolId = req.currentSchool.id;
+
+  await withTransaction(async (conn) => {
+    const [rows] = await conn.execute(
+      'SELECT id, title FROM announcements WHERE id = ? AND school_id = ? FOR UPDATE',
+      [id, schoolId],
+    );
+    if (!rows.length) throw new AppError(404, 'ANNOUNCEMENT_NOT_FOUND', '公告不存在');
+
+    await conn.execute(
+      'DELETE FROM announcements WHERE id = ? AND school_id = ?',
+      [id, schoolId],
+    );
+    await writeAudit(conn, {
+      schoolId,
+      actorType: 'admin',
+      actorId: req.admin.id,
+      action: 'announcement.delete',
+      targetType: 'announcement',
+      targetId: id,
+      detail: { title: rows[0].title },
+      ip: req.ip,
+    });
+  });
+
+  res.json({ data: { message: '公告已删除' } });
 });
 
 // ---------------- 审计日志 ----------------

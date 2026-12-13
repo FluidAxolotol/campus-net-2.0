@@ -17,7 +17,7 @@ import { requireUser } from '../../middleware/auth.js';
 import { rateLimit } from '../../middleware/rate-limit.js';
 import { sendStoredFile } from '../../utils/files.js';
 import {
-  listExams, getVisibleExam, createExam, getDownloadExam,
+  listExams, listExamFilters, getVisibleExam, createExam, getDownloadExam,
 } from './service.js';
 
 export const examsRouter = Router();
@@ -37,9 +37,12 @@ examsRouter.get('/', async (req, res) => {
   const semester = String(req.query.semester || '').trim().slice(0, 20);
   const keyword = String(req.query.q || '').trim().slice(0, 80);
 
-  const { rows, total } = await listExams({
-    schoolId: school.id, college, semester, keyword, page, pageSize, offset,
-  });
+  const [{ rows, total }, filters] = await Promise.all([
+    listExams({
+      schoolId: school.id, college, semester, keyword, page, pageSize, offset,
+    }),
+    listExamFilters({ schoolId: school.id }),
+  ]);
 
   res.json({
     data: rows.map(formatExam),
@@ -48,6 +51,7 @@ examsRouter.get('/', async (req, res) => {
       pageSize,
       total,
       totalPages: Math.max(1, Math.ceil(total / pageSize)),
+      filters,
     },
   });
 });

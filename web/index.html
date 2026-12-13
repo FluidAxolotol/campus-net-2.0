@@ -253,13 +253,20 @@
       flex-wrap: wrap;
     }
 
-    .hero .q span {
+    .hero .q span,
+    .hero .q a {
       background: rgba(255, 255, 255, .18);
       border: 1px solid rgba(255, 255, 255, .35);
       padding: 3px 12px;
       border-radius: var(--r-pill);
       font-size: 12px;
       cursor: pointer;
+      color: inherit;
+      text-decoration: none;
+    }
+
+    .hero .q a:hover {
+      background: rgba(255, 255, 255, .28);
     }
 
     /* 三栏内容区：Grid 的典型用法 */
@@ -310,6 +317,8 @@
       padding: 4px 14px;
       font-size: 12.5px;
       color: var(--ink-2);
+      background: var(--card);
+      font-family: inherit;
       cursor: pointer;
     }
 
@@ -419,6 +428,18 @@
       font-size: 11px;
       padding: 2px 9px;
       border-radius: var(--r-pill);
+      text-decoration: none;
+    }
+
+    .post-main {
+      flex: 1;
+      min-width: 0;
+      color: inherit;
+      text-decoration: none;
+    }
+
+    .post-main:hover b {
+      color: var(--brand);
     }
 
     /* 不同版块用不同底色区分 */
@@ -447,8 +468,24 @@
       font-size: 13px;
       color: #1B4DD8;
       display: flex;
-      gap: 10px;
+      gap: 4px;
       align-items: center;
+      flex-wrap: wrap;
+    }
+
+    .notice a {
+      color: inherit;
+      font-weight: 600;
+      text-decoration: none;
+    }
+
+    .notice a:hover {
+      text-decoration: underline;
+    }
+
+    .notice .notice-more {
+      font-weight: 400;
+      opacity: .8;
     }
 
     footer {
@@ -485,17 +522,15 @@
       <a href="app-center.html">应用中心</a>
       <a href="exam-lib.html">真题库</a>
       <a href="community.html">校园社区</a>
+      <a href="announcements.html">公告</a>
 
       <div class="search">
         <span class="mag" aria-hidden="true">⌕</span>
-        <input type="text" aria-label="站内搜索" placeholder="搜办事入口 / 真题 / 帖子">
+        <input type="text" aria-label="站内搜索" placeholder="搜工具 / 真题 / 帖子 / 公告">
       </div>
 
       <div class="userzone">
-        <div class="school">
-          <button type="button" class="cur" id="school-btn">🏫 加载中… ▾</button>
-          <div class="menu" id="school-menu" hidden></div>
-        </div>
+        <span class="school site-school-pill" id="school-pill">🏫 加载中…</span>
       </div>
     </nav>
   </header>
@@ -507,15 +542,15 @@
     <section class="hero" aria-labelledby="hero-title">
       <h1 id="hero-title">校园的事，问一句就够</h1>
       <p id="hero-sub">小工具、真题、同学圈——都在校内网 2.0</p>
-      <div class="chat">
-        <input type="text" aria-label="提问" placeholder="例如：四六级报名怎么弄？">
-        <button type="button">提问</button>
-      </div>
+      <form class="chat" id="hero-search-form" role="search">
+        <input id="hero-search-input" type="search" aria-label="全站搜索" placeholder="搜工具、真题、帖子或公告，例如：高数">
+        <button type="submit">搜索</button>
+      </form>
       <div class="q">
-        <span>四六级报名</span>
-        <span>场馆预约</span>
-        <span>差旅报销</span>
-        <span>成绩单打印</span>
+        <a href="search.html?q=企微">企微导航</a>
+        <a href="search.html?q=空教室">空教室</a>
+        <a href="search.html?q=竞赛">竞赛搭子</a>
+        <a href="search.html?q=高数">高数真题</a>
       </div>
     </section>
 
@@ -527,11 +562,13 @@
         <div class="sub" id="home-app-sub">学生自制小工具集散地</div>
         <a class="more" href="app-center.html">全部 ›</a>
 
-        <div class="cats">
-          <div class="cat on">热门</div>
-          <div class="cat">企微导航</div>
-          <div class="cat">学习</div>
-          <div class="cat">生活</div>
+        <div class="cats" id="home-app-cats">
+          <button class="cat on" type="button" data-category="hot">热门</button>
+          <button class="cat" type="button" data-category="企微导航">企微导航</button>
+          <button class="cat" type="button" data-category="寻搭子">寻搭子</button>
+          <button class="cat" type="button" data-category="学习">学习</button>
+          <button class="cat" type="button" data-category="生活">生活</button>
+          <button class="cat" type="button" data-category="效率">效率</button>
         </div>
 
         <div class="paths" id="home-apps">
@@ -561,13 +598,12 @@
 
     </section>
 
-    <aside class="notice" id="home-notice">📢 新学期真题已开放上传；登录后即可上传与下载。</aside>
+    <aside class="notice" id="home-notice" hidden></aside>
   </main>
 
   <!-- ===== 页脚 ===== -->
   <footer>
-    <span>关于我们</span>
-    <span>意见反馈</span>
+    <a href="announcements.html">校园公告</a>
     <!-- 管理入口：指向管理后台的独立登录页 -->
     <a href="admin-login.html">管理入口</a>
     <span>© 2026 校内网 2.0 · 学生自建</span>

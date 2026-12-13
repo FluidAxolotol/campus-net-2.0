@@ -10,6 +10,12 @@ import { ensureUploadDir } from '../src/utils/files.js';
 import { ensureAdminAccount, seedDemoData } from './seed-lib.js';
 
 async function main() {
+  // 演示数据包含虚构账号和固定密码，生产环境默认拒绝写入。
+  // 真要在生产做演示环境，必须显式设置 ALLOW_DEMO_SEED=1。
+  if (config.isProd && process.env.ALLOW_DEMO_SEED !== '1') {
+    throw new Error('生产环境拒绝执行演示 seed；如确需演示数据，请显式设置 ALLOW_DEMO_SEED=1');
+  }
+
   await ensureUploadDir();
 
   const admin = await ensureAdminAccount({

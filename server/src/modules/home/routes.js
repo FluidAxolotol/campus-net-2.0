@@ -7,7 +7,9 @@
 import { Router } from 'express';
 import { query, queryOne } from '../../db/pool.js';
 import { resolveSchool, publicSchool } from '../../utils/school.js';
-import { formatApp, formatExam, formatPost } from '../../utils/serializers.js';
+import {
+  formatApp, formatExam, formatPost, formatAnnouncement,
+} from '../../utils/serializers.js';
 
 export const homeRouter = Router();
 
@@ -16,7 +18,7 @@ homeRouter.get('/', async (req, res) => {
   const schoolId = school.id;
   const userId = req.user?.id ?? 0;
 
-  const [apps, exams, posts, appCount, examCount, postCount] = await Promise.all([
+  const [apps, exams, posts, announcements, appCount, examCount, postCount] = await Promise.all([
     query(
       `SELECT id, school_id, title, category, summary, icon, steps, views, status, created_at
          FROM apps
@@ -55,6 +57,15 @@ homeRouter.get('/', async (req, res) => {
         LIMIT 3`,
       [userId, schoolId],
     ),
+    query(
+      `SELECT id, school_id, title, content, pinned, status,
+              published_at, created_at, updated_at
+         FROM announcements
+        WHERE school_id = ? AND status = 'published'
+        ORDER BY pinned DESC, COALESCE(published_at, created_at) DESC, id DESC
+        LIMIT 3`,
+      [schoolId],
+    ),
     queryOne("SELECT COUNT(*) AS n FROM apps WHERE school_id = ? AND status = 'active'", [schoolId]),
     queryOne("SELECT COUNT(*) AS n FROM exams WHERE school_id = ? AND status = 'approved'", [schoolId]),
     queryOne("SELECT COUNT(*) AS n FROM posts WHERE school_id = ? AND status = 'published'", [schoolId]),
@@ -71,6 +82,7 @@ homeRouter.get('/', async (req, res) => {
       apps: apps.map(formatApp),
       exams: exams.map(formatExam),
       posts: posts.map(formatPost),
+      announcements: announcements.map(formatAnnouncement),
     },
   });
 });

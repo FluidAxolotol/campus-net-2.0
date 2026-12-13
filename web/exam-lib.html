@@ -207,6 +207,15 @@
       margin: 0 0 4px;
     }
 
+    .demo-chip {
+      font-size: 10px;
+      font-weight: 400;
+      background: rgba(255, 255, 255, .2);
+      border: 1px solid rgba(255, 255, 255, .4);
+      border-radius: var(--r-pill);
+      padding: 1px 8px;
+    }
+
     .qa p {
       margin: 0 0 12px;
       font-size: 12.5px;
@@ -384,12 +393,13 @@
       <a href="app-center.html">应用中心</a>
       <a href="exam-lib.html" class="on">真题库</a>
       <a href="community.html">校园社区</a>
+      <a href="announcements.html">公告</a>
 
       <div class="search">
         <span class="mag" aria-hidden="true">⌕</span>
-        <input type="text" aria-label="搜索科目" placeholder="搜科目，如「高等数学」">
+        <input type="text" data-local-search="true" aria-label="搜索科目" placeholder="搜科目，如「高等数学」">
       </div>
-      <button class="school" type="button">🏫 中山大学 ▾</button>
+      <span class="school site-school-pill" id="school-pill">🏫 加载中…</span>
     </nav>
   </header>
 
@@ -398,6 +408,7 @@
 
     <aside class="side">
       <a class="upbtn" href="exam-upload.html">⬆ 上传真题</a>
+      <div class="hint" style="margin:-4px 0 14px;">上传后可在上传页或个人中心查看审核进度</div>
 
       <h3>按学院</h3>
       <div class="grp">本校真题</div>
@@ -409,10 +420,10 @@
 
     <main class="main">
 
-      <!-- AI 问答入口 -->
+      <!-- 真题问答入口：规则演示版，不冒充真实大模型 -->
       <section class="qa" aria-labelledby="qa-title">
-        <h2 id="qa-title" class="h">✨ AI 问答</h2>
-        <p>不用一份份翻——直接问：「高数上一般考哪些题型？」「这卷子最后一题考什么？」</p>
+        <h2 id="qa-title" class="h">✨ 真题问答 <span class="demo-chip">规则演示版</span></h2>
+        <p>不用一份份翻——直接问：「高数上一般考哪些题型？」「这卷子最后一题考什么？」当前为规则生成演示，不是真实大模型。</p>
         <form class="row" id="exam-qa-form">
           <input id="exam-qa-input" type="text" aria-label="就真题库提问" placeholder="就真题库提问…">
           <button type="submit">提问</button>
@@ -428,6 +439,7 @@
         <b id="exam-list-title">本校真题</b>
         <span class="n" id="exam-list-count">正在加载…</span>
       </div>
+      <div class="hint" style="margin:-8px 0 12px;">游客可浏览；下载与问答需要登录。筛选来自本校已通过审核的真题。</div>
 
       <!-- 真题列表 -->
       <section class="list" id="exam-list" aria-label="真题列表">

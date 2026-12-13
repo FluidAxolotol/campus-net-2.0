@@ -7,11 +7,9 @@
 import { api } from './api.js';
 import { el, toast } from './ui.js';
 
-const SCHOOL_KEY = 'campus_school_id';
-
 let meCache = null;
+let meLoaded = false;
 let schoolsCache = null;
-let selectedSchoolId = Number(localStorage.getItem(SCHOOL_KEY)) || null;
 
 export function getQuery(name) {
   return new URLSearchParams(location.search).get(name);
@@ -34,14 +32,17 @@ export async function loadSchools() {
 }
 
 export async function getMe(force = false) {
-  if (meCache && !force) return meCache;
+  // 游客也要缓存“未登录”这个结果，否则每次 currentSchool() 都会再打一次 /me
+  if (meLoaded && !force) return meCache;
   try {
     const data = await api.get('/api/auth/me');
     meCache = data.user;
+    meLoaded = true;
     return meCache;
   } catch (error) {
     if (error.status === 401 || error.status === 403) {
       meCache = null;
+      meLoaded = true;
       return null;
     }
     throw error;
@@ -52,28 +53,21 @@ export function getCachedMe() {
   return meCache;
 }
 
+/**
+ * 当前学校：
+ *   登录用户 → 账号绑定的学校（服务器会话决定，前端不能改）；
+ *   游客     → 学校列表里的第一所（只读浏览，不提供切换）。
+ */
 export async function currentSchool() {
   const me = await getMe();
   if (me?.school) return me.school;
   const schools = await loadSchools();
-  if (!selectedSchoolId || !schools.some((school) => school.id === selectedSchoolId)) {
-    selectedSchoolId = schools[0]?.id ?? null;
-    if (selectedSchoolId) localStorage.setItem(SCHOOL_KEY, String(selectedSchoolId));
-  }
-  return schools.find((school) => school.id === selectedSchoolId) || schools[0] || null;
+  return schools[0] || null;
 }
 
 export async function currentSchoolId() {
   const school = await currentSchool();
   return school?.id ?? null;
-}
-
-export function schoolQuery() {
-  return selectedSchoolId ? `schoolId=${selectedSchoolId}` : '';
-}
-
-export function onSchoolChange(handler) {
-  window.addEventListener('school:change', (event) => handler(event.detail.school));
 }
 
 export async function requireLogin(next = location.pathname + location.search) {
@@ -92,87 +86,58 @@ export async function logout() {
     // 即使请求失败也回首页，Cookie 清理由服务端下次覆盖
   }
   meCache = null;
+  meLoaded = false;
   location.href = 'index.html';
 }
 
-async function selectSchool(school) {
-  selectedSchoolId = school.id;
-  localStorage.setItem(SCHOOL_KEY, String(school.id));
-  window.dispatchEvent(new CustomEvent('school:change', { detail: { school } }));
+/**
+ * 学校只读展示：登录用户显示账号绑定的学校，游客显示默认学校。
+ * 不再提供下拉菜单或切换按钮；学校在注册时决定。
+ */
+function ensureSchoolWidget(nav, me) {
+  let pill = nav.querySelector('.school');
+  if (!pill) {
+    pill = el('span', { class: 'school site-school-pill' });
+    nav.append(pill);
+  } else if (pill.tagName !== 'SPAN') {
+    // 兼容旧页面里的 <button class="school"> 或含菜单的容器
+    const span = el('span', { class: 'school site-school-pill' });
+    pill.replaceWith(span);
+    pill = span;
+  }
+  pill.classList.add('site-school-pill');
+
+  const school = me?.school || schoolsCache?.[0] || null;
+  if (!school) {
+    pill.textContent = '🏫 暂无可用学校';
+    pill.title = '学校列表加载失败，请刷新重试';
+    return;
+  }
+
+  pill.textContent = me
+    ? `🏫 ${school.name}`
+    : `🏫 ${school.name}（游客浏览）`;
+  pill.title = me
+    ? '学校与注册账号绑定，不能切换'
+    : '游客默认浏览第一所学校；注册时可绑定自己的学校';
 }
 
-function ensureSchoolWidget(nav, me) {
-  let root = nav.querySelector('.school');
-  let button;
+/**
+ * 统一绑定导航搜索框：默认跳全站搜索。
+ * 页面自己的局部搜索框（社区、真题库）加 data-local-search="true" 跳过。
+ */
+function bindGlobalSearch(nav) {
+  const input = nav.querySelector('.search input');
+  if (!input || input.dataset.localSearch === 'true') return;
 
-  if (!root) {
-    root = el('div', { class: 'school-root' });
-    nav.append(root);
-  } else if (root.tagName === 'BUTTON') {
-    // 原页面把整个 .school 做成按钮，给它套一个 relative 容器放菜单
-    const wrapper = el('div', { class: 'school-root' });
-    root.before(wrapper);
-    wrapper.append(root);
-    root = wrapper;
-  } else {
-    root.classList.add('school-root');
-  }
-
-  button = root.matches('button')
-    ? root
-    : root.querySelector('button');
-  if (!button) {
-    button = el('button', { type: 'button', class: 'cur' });
-    root.append(button);
-  }
-
-  let menu = root.querySelector('.menu');
-  if (!menu) {
-    menu = el('div', { class: 'menu site-school-menu' });
-    root.append(menu);
-  } else {
-    menu.classList.add('site-school-menu');
-  }
-  menu.replaceChildren();
-  menu.hidden = true;
-
-  if (me?.school) {
-    button.textContent = `🏫 ${me.school.name} ▾`;
-    button.title = '登录账号已绑定学校，如需切换请联系管理员';
-    button.onclick = () => toast('登录账号已绑定学校，数据按学校隔离', 'info');
-    return { root, button, menu };
-  }
-
-  const schools = schoolsCache || [];
-  const current = schools.find((school) => school.id === selectedSchoolId) || schools[0];
-  if (current && !selectedSchoolId) {
-    selectedSchoolId = current.id;
-    localStorage.setItem(SCHOOL_KEY, String(current.id));
-  }
-  button.textContent = current ? `🏫 ${current.name} ▾` : '🏫 选择学校 ▾';
-  button.onclick = (event) => {
-    event.stopPropagation();
-    menu.hidden = !menu.hidden;
-  };
-
-  menu.append(el('div', { class: 'menu-title' }, '切换学校（游客浏览）'));
-  for (const school of schools) {
-    const option = el('button', {
-      type: 'button',
-      class: `menu-option${school.id === current?.id ? ' on' : ''}`,
-      onclick: async () => {
-        await selectSchool(school);
-        button.textContent = `🏫 ${school.name} ▾`;
-        menu.hidden = true;
-        menu.querySelectorAll('.menu-option').forEach((node) => node.classList.remove('on'));
-        option.classList.add('on');
-        toast(`已切换到 ${school.name}`, 'success');
-      },
-    }, school.name, school.id === current?.id ? el('span', {}, '✓') : null);
-    menu.append(option);
-  }
-
-  return { root, button, menu };
+  input.addEventListener('keydown', (event) => {
+    if (event.key !== 'Enter') return;
+    event.preventDefault();
+    const keyword = input.value.trim();
+    if (keyword) {
+      location.href = `search.html?q=${encodeURIComponent(keyword)}`;
+    }
+  });
 }
 
 function ensureAuthLinks(nav) {
@@ -186,7 +151,11 @@ function ensureAuthLinks(nav) {
 
 function renderAuthLinks(container, me) {
   if (me) {
-    const name = el('a', { class: 'auth-me', href: 'profile.html' }, `👤 ${me.displayName}`);
+    const name = el('a', {
+      class: 'auth-me',
+      href: 'profile.html',
+      title: `个人中心：${me.displayName}`,
+    }, '👤 个人中心');
     const button = el('button', {
       type: 'button',
       class: 'auth-link-btn',
@@ -224,14 +193,7 @@ export async function mountSiteNav() {
   ensureSchoolWidget(nav, me);
   const authLinks = ensureAuthLinks(nav);
   renderAuthLinks(authLinks, me);
-
-  // 点击页面其他区域时收起学校菜单
-  document.addEventListener('click', (event) => {
-    const menu = nav.querySelector('.site-school-menu');
-    if (!menu) return;
-    const root = menu.closest('.school-root') || menu.closest('.school');
-    if (root && !root.contains(event.target)) menu.hidden = true;
-  });
+  bindGlobalSearch(nav);
 
   return { me, school: await currentSchool() };
 }

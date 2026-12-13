@@ -59,8 +59,19 @@ async function main() {
   await mountSiteNav();
   await loadApp();
 
-  document.querySelector('#done-btn').addEventListener('click', () => {
-    toast('已记录：按步骤办好了 ✅', 'success');
+  document.querySelector('#done-btn').addEventListener('click', async () => {
+    const url = location.href;
+    try {
+      await navigator.clipboard.writeText(url);
+      toast('本页链接已复制，可以分享给同学', 'success');
+    } catch {
+      await openDialog({
+        title: '手动复制链接',
+        message: '浏览器不允许自动复制，请选中下面的内容复制。',
+        fields: [{ name: 'url', label: '页面链接', type: 'text', value: url }],
+        confirmText: '知道了',
+      });
+    }
   });
 
   document.querySelector('#correction-btn').addEventListener('click', async () => {

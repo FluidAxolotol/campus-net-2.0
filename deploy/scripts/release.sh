@@ -22,12 +22,15 @@ tar -czf "$ARCHIVE" \
   --exclude='server/uploads/*' \
   --exclude='server/test/uploads/*' \
   --exclude='server/screenshots' \
+  --exclude='server/test' \
+  --exclude='server/scripts/smoke-frontend.mjs' \
   --exclude='.git' \
   --exclude='dist' \
   --exclude='backups' \
   web server deploy docs README.md
 
-sha256sum "$ARCHIVE" > "$ARCHIVE.sha256"
+# 校验和只写文件名，服务器上可以在同目录直接 sha256sum -c
+( cd "$OUT_DIR" && sha256sum "$NAME.tar.gz" > "$NAME.tar.gz.sha256" )
 
 echo "发布包：$ARCHIVE"
 echo "校验和：$ARCHIVE.sha256"
