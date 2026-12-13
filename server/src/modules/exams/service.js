@@ -17,6 +17,30 @@ const EXAM_SELECT = `
     JOIN users u ON u.id = e.uploader_id AND u.school_id = e.school_id
 `;
 
+export async function listExamFilters({ schoolId }) {
+  const [collegeRows, semesterRows] = await Promise.all([
+    query(
+      `SELECT DISTINCT college
+         FROM exams
+        WHERE school_id = ? AND status = 'approved' AND college <> ''
+        ORDER BY college ASC`,
+      [schoolId],
+    ),
+    query(
+      `SELECT DISTINCT semester
+         FROM exams
+        WHERE school_id = ? AND status = 'approved' AND semester <> ''
+        ORDER BY semester DESC`,
+      [schoolId],
+    ),
+  ]);
+
+  return {
+    colleges: collegeRows.map((row) => row.college),
+    semesters: semesterRows.map((row) => row.semester),
+  };
+}
+
 export async function listExams({ schoolId, college, semester, keyword, page, pageSize, offset }) {
   const where = ["e.school_id = ?", "e.status = 'approved'"];
   const params = [schoolId];

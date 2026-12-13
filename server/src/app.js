@@ -20,6 +20,7 @@ import { schoolsRouter } from './modules/schools/routes.js';
 import { authRouter } from './modules/auth/routes.js';
 import { adminAuthRouter } from './modules/admin-auth/routes.js';
 import { homeRouter } from './modules/home/routes.js';
+import { announcementsRouter } from './modules/announcements/routes.js';
 import { appsRouter } from './modules/apps/routes.js';
 import { examsRouter } from './modules/exams/routes.js';
 import { qaRouter } from './modules/qa/routes.js';
@@ -76,6 +77,7 @@ app.use('/api/auth', authRouter);
 app.use('/api/admin/auth', adminAuthRouter);
 
 app.use('/api/home', homeRouter);
+app.use('/api/announcements', announcementsRouter);
 app.use('/api/apps', appsRouter);
 app.use('/api/exams', examsRouter);
 app.use('/api/exams', qaRouter);       // /api/exams/:id/questions

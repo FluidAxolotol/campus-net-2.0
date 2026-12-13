@@ -4,7 +4,7 @@
 
 import { api } from '../api.js';
 import {
-  mountSiteNav, currentSchool, currentSchoolId, onSchoolChange, getQuery,
+  mountSiteNav, currentSchool, currentSchoolId, getQuery,
 } from '../auth.js';
 import {
   el, mount, emptyState, errorText,
@@ -56,7 +56,7 @@ async function loadApps() {
   document.querySelector('#current-school-label').textContent = school?.name || '未选择';
   const schoolId = await currentSchoolId();
   if (!schoolId) {
-    mount(document.querySelector('#app-grid'), emptyState('请先选择学校'));
+    mount(document.querySelector('#app-grid'), emptyState('学校信息加载失败，请刷新重试'));
     return;
   }
 
@@ -99,7 +99,6 @@ async function main() {
     button.addEventListener('click', () => setCategory(button.dataset.category));
   });
 
-  onSchoolChange(loadApps);
   await loadApps();
 }
 

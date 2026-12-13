@@ -113,6 +113,29 @@
       outline: none;
     }
 
+    .admin-toolbar .admin-btn {
+      height: 32px;
+      padding: 0 14px;
+      border: none;
+      border-radius: 8px;
+      background: var(--brand);
+      color: #fff;
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .admin-toolbar .admin-btn:hover {
+      background: var(--brand-deep);
+    }
+
+    .admin-toolbar .admin-btn.ghost {
+      background: #fff;
+      border: 1px solid var(--line);
+      color: var(--ink-2);
+    }
+
     .panel .body-pad {
       padding: 14px 18px;
     }
@@ -491,6 +514,8 @@
       <a href="#registrations" data-tab="registrations">👥 注册审核 <span class="cnt" id="badge-registrations" hidden>0</span></a>
       <a href="#exams" data-tab="exams">📚 真题审核 <span class="cnt" id="badge-exams" hidden>0</span></a>
       <a href="#posts" data-tab="posts">💬 社区管理</a>
+      <a href="#announcements" data-tab="announcements">📢 公告管理</a>
+      <a href="#comments" data-tab="comments">💬 评论管理</a>
       <a href="#corrections" data-tab="corrections">🚨 纠错反馈 <span class="cnt" id="badge-corrections" hidden>0</span></a>
       <a href="#resets" data-tab="resets">🔑 找回密码 <span class="cnt" id="badge-resets" hidden>0</span></a>
       <a href="#apps" data-tab="apps">🧭 应用与路径</a>

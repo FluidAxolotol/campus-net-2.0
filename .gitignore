@@ -6,8 +6,16 @@ server/node_modules/
 .env
 server/.env
 server/.env.test
+deploy/env/*.env
 *.pem
 *.key
+
+# 编辑器与本地工具
+.claude/
+.vscode/
+.idea/
+coverage/
+*.local
 
 # 上传文件与测试文件
 server/uploads/*

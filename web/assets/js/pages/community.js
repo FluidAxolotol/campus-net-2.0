@@ -1,12 +1,11 @@
 // ============================================================
-// 校园社区：版块、帖子、发帖、点赞
-// 游客可阅读；写操作需要登录。所有数据按当前学校隔离。
+// 校园社区：版块、帖子、发帖、点赞、分页
+// 游客可阅读；发帖/点赞/评论需要登录。所有数据按当前学校隔离。
 // ============================================================
 
 import { api } from '../api.js';
 import {
-  mountSiteNav, currentSchoolId, onSchoolChange, getCachedMe,
-  showLoginRequired,
+  mountSiteNav, currentSchoolId, getCachedMe, showLoginRequired, getQuery,
 } from '../auth.js';
 import {
   el, mount, timeAgo, toast, emptyState, errorText, openDialog,
@@ -21,44 +20,26 @@ const boardClass = {
   treehole: 't-hole',
 };
 
+const boardDescriptions = {
+  secondhand: '闲置交易、毕业出清',
+  lost: '失物招领、寻物启事',
+  carpool: '拼车、跑腿、顺路互助',
+  club: '社团活动、招新组队',
+  study: '课程交流、复习搭子',
+  treehole: '匿名表达、校园日常',
+};
+
 const state = {
   boards: [],
   boardId: null,
-  sort: 'latest',
-  q: '',
+  sort: getQuery('sort') === 'hot' ? 'hot' : 'latest',
+  q: getQuery('q') || '',
   posts: [],
+  page: 1,
+  totalPages: 1,
+  total: 0,
 };
-
-function renderBoards() {
-  const container = document.querySelector('#board-filters');
-  const allCount = state.boards.reduce((sum, board) => sum + board.postCount, 0);
-  const items = [
-    el('a', {
-      href: '#',
-      class: state.boardId === null ? 'on' : '',
-      onclick: (event) => {
-        event.preventDefault();
-        state.boardId = null;
-        renderBoards();
-        loadPosts();
-      },
-    }, '🏷️ 全部 ', el('span', { class: 'cnt' }, String(allCount))),
-  ];
-
-  for (const board of state.boards) {
-    items.push(el('a', {
-      href: '#',
-      class: state.boardId === board.id ? 'on' : '',
-      onclick: (event) => {
-        event.preventDefault();
-        state.boardId = board.id;
-        renderBoards();
-        loadPosts();
-      },
-    }, boardIcon(board.code), ` ${board.name} `, el('span', { class: 'cnt' }, String(board.postCount))));
-  }
-  container.replaceChildren(...items);
-}
+let requestedBoardCode = getQuery('board') || '';
 
 function boardIcon(code) {
   return {
@@ -69,6 +50,70 @@ function boardIcon(code) {
     study: '📖',
     treehole: '🌳',
   }[code] || '🏷️';
+}
+
+function selectBoard(boardId) {
+  state.boardId = boardId;
+  renderBoards();
+  renderBoardDirectory();
+  loadPosts(true);
+}
+
+function renderBoards() {
+  const container = document.querySelector('#board-filters');
+  const allCount = state.boards.reduce((sum, board) => sum + board.postCount, 0);
+  const items = [
+    el('a', {
+      href: '#',
+      class: state.boardId === null ? 'on' : '',
+      onclick: (event) => {
+        event.preventDefault();
+        selectBoard(null);
+      },
+    }, '🏷️ 全部 ', el('span', { class: 'cnt' }, String(allCount))),
+  ];
+
+  for (const board of state.boards) {
+    items.push(el('a', {
+      href: '#',
+      class: state.boardId === board.id ? 'on' : '',
+      onclick: (event) => {
+        event.preventDefault();
+        selectBoard(board.id);
+      },
+    }, boardIcon(board.code), ` ${board.name} `, el('span', { class: 'cnt' }, String(board.postCount))));
+  }
+  container.replaceChildren(...items);
+}
+
+function renderBoardDirectory() {
+  const container = document.querySelector('#board-directory');
+  if (!container) return;
+
+  const allCount = state.boards.reduce((sum, board) => sum + board.postCount, 0);
+  const cards = [{
+    id: null,
+    name: '全部版块',
+    code: '',
+    desc: '看看全校最新动态',
+    count: allCount,
+  }, ...state.boards.map((board) => ({
+    ...board,
+    desc: boardDescriptions[board.code] || '校园互助',
+    count: board.postCount,
+  }))];
+
+  mount(container, cards.map((board) => el(
+    'button',
+    {
+      type: 'button',
+      class: `board-card${state.boardId === board.id ? ' on' : ''}`,
+      onclick: () => selectBoard(board.id),
+    },
+    el('b', {}, board.id === null ? '🏷️ 全部版块' : `${boardIcon(board.code)} ${board.name}`),
+    el('div', { class: 'desc' }, board.desc),
+    el('span', { class: 'cnt' }, `${board.count} 条`),
+  )));
 }
 
 function likeButton(post) {
@@ -91,6 +136,21 @@ function likeButton(post) {
   }, `👍 ${post.likeCount}`);
 }
 
+async function copyPostLink(post) {
+  const url = `${location.origin}/post.html?id=${post.id}`;
+  try {
+    await navigator.clipboard.writeText(url);
+    toast('帖子链接已复制', 'success');
+  } catch {
+    await openDialog({
+      title: '手动复制链接',
+      message: '浏览器不允许自动复制，请选中下面的内容复制。',
+      fields: [{ name: 'url', label: '帖子链接', type: 'text', value: url }],
+      confirmText: '知道了',
+    });
+  }
+}
+
 function renderPosts() {
   const feed = document.querySelector('#community-feed');
   if (!state.posts.length) {
@@ -109,51 +169,82 @@ function renderPosts() {
           ' ',
           el('span', { class: `tag ${boardClass[post.board.code] || 't-hole'}` }, post.board.name)),
         el('div', { class: 'when' }, `${timeAgo(post.createdAt)} · 本校`))),
-    el('div', { class: 'title' }, post.title),
+    el('div', { class: 'title' },
+      el('a', { href: `post.html?id=${post.id}` }, post.title)),
     el('div', { class: 'body' }, post.content),
     el('footer', { class: 'foot' },
-      el('span', {}, `💬 ${post.commentCount}`),
+      el('a', { href: `post.html?id=${post.id}` }, `💬 ${post.commentCount} 条评论`),
       likeButton(post),
-      el('span', { onclick: () => toast('收藏功能属于 P1，本版本暂未实现', 'info') }, '⭐ 收藏'),
-      el('span', { onclick: () => toast('举报入口属于 P1，本版本暂未实现', 'info') }, '🚩 举报')),
+      el('span', { onclick: () => copyPostLink(post) }, '🔗 复制链接')),
   )));
 }
 
 async function loadBoards() {
   const schoolId = await currentSchoolId();
-  if (!schoolId) return;
+  if (!schoolId) {
+    mount(document.querySelector('#board-filters'), emptyState('学校信息加载失败'));
+    mount(document.querySelector('#board-directory'), emptyState('学校信息加载失败'));
+    return;
+  }
+
   try {
     state.boards = await api.get(`/api/boards?schoolId=${schoolId}`);
+
+    if (requestedBoardCode) {
+      const requested = state.boards.find((board) => board.code === requestedBoardCode);
+      if (requested && state.boardId === null) state.boardId = requested.id;
+      // 只应用一次，之后用户点“全部”或其它版块不会被 URL 参数拉回去
+      requestedBoardCode = '';
+    }
+
     renderBoards();
+    renderBoardDirectory();
   } catch (error) {
     toast(errorText(error), 'error');
+    mount(document.querySelector('#board-filters'), emptyState('版块加载失败'));
+    mount(document.querySelector('#board-directory'), emptyState('版块加载失败'));
   }
 }
 
-async function loadPosts() {
+async function loadPosts(reset = true) {
   const schoolId = await currentSchoolId();
   if (!schoolId) {
-    mount(document.querySelector('#community-feed'), emptyState('请先选择学校'));
+    mount(document.querySelector('#community-feed'), emptyState('学校信息加载失败'));
     return;
+  }
+
+  if (reset) {
+    state.page = 1;
+    state.posts = [];
+    mount(document.querySelector('#community-feed'), emptyState('正在加载帖子…'));
+    document.querySelector('#load-more').hidden = true;
   }
 
   const params = new URLSearchParams({
     schoolId: String(schoolId),
     sort: state.sort,
-    pageSize: '50',
+    page: String(state.page),
+    pageSize: '10',
   });
   if (state.boardId) params.set('boardId', String(state.boardId));
   if (state.q) params.set('q', state.q);
 
-  mount(document.querySelector('#community-feed'), emptyState('正在加载帖子…'));
   try {
     const result = await api.getRaw(`/api/posts?${params.toString()}`);
-    state.posts = result.data;
+    state.posts = reset ? result.data : state.posts.concat(result.data);
+    state.total = result.meta.total;
+    state.totalPages = result.meta.totalPages;
+
     document.querySelector('#post-count').textContent =
-      `${result.meta.total} 条 · ${state.sort === 'hot' ? '按热度' : '按最新'}`;
+      `${state.total} 条 · ${state.sort === 'hot' ? '按点赞和评论' : '按最新'}`;
     renderPosts();
+
+    const loadMore = document.querySelector('#load-more');
+    loadMore.hidden = state.page >= state.totalPages;
+    loadMore.textContent = `加载更多（${state.posts.length} / ${state.total}）`;
   } catch (error) {
     mount(document.querySelector('#community-feed'), emptyState(errorText(error)));
+    document.querySelector('#load-more').hidden = true;
   }
 }
 
@@ -190,7 +281,7 @@ async function createPost() {
       content: value.content,
     });
     toast('帖子已发布', 'success');
-    await Promise.all([loadBoards(), loadPosts()]);
+    await Promise.all([loadBoards(), loadPosts(true)]);
   } catch (error) {
     toast(errorText(error), 'error');
   }
@@ -199,33 +290,36 @@ async function createPost() {
 async function main() {
   await mountSiteNav();
 
-  document.querySelector('#new-post-btn').addEventListener('click', createPost);
-
-  document.querySelectorAll('.topbar .tab').forEach((tab) => {
-    tab.addEventListener('click', () => {
-      state.sort = tab.dataset.sort;
-      document.querySelectorAll('.topbar .tab').forEach((node) => node.classList.toggle('on', node === tab));
-      loadPosts();
-    });
-  });
-
+  const search = document.querySelector('#community-search');
+  search.value = state.q;
   let timer = null;
-  document.querySelector('#community-search').addEventListener('input', (event) => {
+  search.addEventListener('input', (event) => {
     clearTimeout(timer);
     timer = setTimeout(() => {
       state.q = event.target.value.trim();
-      loadPosts();
+      loadPosts(true);
     }, 300);
   });
 
-  onSchoolChange(() => {
-    state.boardId = null;
-    loadBoards();
-    loadPosts();
+  document.querySelector('#new-post-btn').addEventListener('click', createPost);
+
+  document.querySelectorAll('.topbar .tab').forEach((tab) => {
+    tab.classList.toggle('on', tab.dataset.sort === state.sort);
+    tab.addEventListener('click', () => {
+      state.sort = tab.dataset.sort;
+      document.querySelectorAll('.topbar .tab').forEach((node) => node.classList.toggle('on', node === tab));
+      loadPosts(true);
+    });
+  });
+
+  document.querySelector('#load-more').addEventListener('click', () => {
+    if (state.page >= state.totalPages) return;
+    state.page += 1;
+    loadPosts(false);
   });
 
   await loadBoards();
-  await loadPosts();
+  await loadPosts(true);
 }
 
 main();

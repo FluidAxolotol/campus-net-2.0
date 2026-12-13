@@ -5,36 +5,29 @@
 
 import { api } from '../api.js';
 import {
-  mountSiteNav, currentSchoolId, onSchoolChange, getCachedMe,
+  mountSiteNav, currentSchoolId, getCachedMe,
   showLoginRequired, getQuery,
 } from '../auth.js';
 import {
   el, mount, emptyState, errorText, toast,
 } from '../ui.js';
 
-const COLLEGES = [
-  ['', '全部学院'],
-  ['计算机学院', '计算机学院'],
-  ['数学学院', '数学学院'],
-  ['软件学院', '软件学院'],
-  ['外国语学院', '外国语学院'],
-];
-
-const SEMESTERS = [
-  ['', '全部学期'],
-  ['2025 秋', '2025 秋'],
-  ['2025 春', '2025 春'],
-  ['2024 秋', '2024 秋'],
-];
-
+// 筛选项由后端按本校已通过审核的真题动态返回，不再写死学院/学期
 const state = {
   college: '',
   semester: '',
+  colleges: [],
+  semesters: [],
   q: getQuery('q') || '',
   page: 1,
   totalPages: 1,
   exams: [],
 };
+
+function filterOptions(values, selected, allLabel) {
+  const merged = [...new Set([...values, ...(selected ? [selected] : [])])];
+  return [['', allLabel], ...merged.map((value) => [value, value])];
+}
 
 function renderFilter(container, items, selected, onPick) {
   container.replaceChildren(...items.map(([value, label]) => el(
@@ -58,7 +51,7 @@ function renderFilter(container, items, selected, onPick) {
 function renderFilters() {
   renderFilter(
     document.querySelector('#college-filters'),
-    COLLEGES,
+    filterOptions(state.colleges, state.college, '全部学院'),
     state.college,
     (value) => {
       state.college = value;
@@ -69,7 +62,7 @@ function renderFilters() {
   );
   renderFilter(
     document.querySelector('#semester-filters'),
-    SEMESTERS,
+    filterOptions(state.semesters, state.semester, '全部学期'),
     state.semester,
     (value) => {
       state.semester = value;
@@ -132,6 +125,7 @@ function renderExams(exams) {
       class: 'dl',
       role: 'button',
       tabindex: 0,
+      title: me ? '下载真题' : '登录后下载',
       onclick: async () => {
         if (!me) return showLoginRequired('下载真题需要先登录');
         try {
@@ -142,7 +136,7 @@ function renderExams(exams) {
           toast(errorText(error), 'error');
         }
       },
-    }, '⬇ 下载');
+    }, me ? '⬇ 下载' : '🔒 登录后下载');
 
     return el('article', { class: 'exam' },
       el('div', { class: 'file' }, exam.file?.fileType || 'PDF'),
@@ -158,7 +152,7 @@ function renderExams(exams) {
 async function loadExams() {
   const schoolId = await currentSchoolId();
   if (!schoolId) {
-    mount(document.querySelector('#exam-list'), emptyState('请先选择学校'));
+    mount(document.querySelector('#exam-list'), emptyState('学校信息加载失败，请刷新重试'));
     return;
   }
 
@@ -176,6 +170,16 @@ async function loadExams() {
     const result = await api.getRaw(`/api/exams?${params.toString()}`);
     state.exams = result.data;
     state.totalPages = result.meta.totalPages;
+
+    const filters = result.meta.filters;
+    if (filters) {
+      const changed = JSON.stringify(filters.colleges || []) !== JSON.stringify(state.colleges)
+        || JSON.stringify(filters.semesters || []) !== JSON.stringify(state.semesters);
+      state.colleges = Array.isArray(filters.colleges) ? filters.colleges : [];
+      state.semesters = Array.isArray(filters.semesters) ? filters.semesters : [];
+      if (changed) renderFilters();
+    }
+
     if (state.page > result.meta.totalPages) {
       state.page = result.meta.totalPages;
       return loadExams();
@@ -217,11 +221,6 @@ async function main() {
     const params = new URLSearchParams({ id: String(examId) });
     if (question) params.set('q', question);
     location.href = `exam-qa.html?${params.toString()}`;
-  });
-
-  onSchoolChange(() => {
-    state.page = 1;
-    loadExams();
   });
 
   await loadExams();

@@ -320,6 +320,114 @@
     .foot .hot {
       color: var(--danger);
     }
+
+    .foot a {
+      color: inherit;
+      text-decoration: none;
+    }
+
+    .foot a:hover {
+      color: var(--brand);
+    }
+
+    /* ============================================================
+       版块导航：让“社区分版块”一眼可见
+       ============================================================ */
+    .board-directory {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+
+    .board-card {
+      border: 1px solid var(--line);
+      background: var(--card);
+      border-radius: var(--r-md);
+      padding: 11px 13px;
+      text-align: left;
+      font-family: inherit;
+      color: var(--ink);
+      cursor: pointer;
+    }
+
+    .board-card:hover {
+      border-color: var(--brand);
+    }
+
+    .board-card.on {
+      border-color: var(--brand);
+      background: var(--brand-soft);
+    }
+
+    .board-card b {
+      display: block;
+      font-size: 13px;
+      margin-bottom: 2px;
+    }
+
+    .board-card .desc {
+      font-size: 11px;
+      color: var(--ink-3);
+      line-height: 1.5;
+      min-height: 32px;
+    }
+
+    .board-card .cnt {
+      display: block;
+      font-size: 11px;
+      color: var(--ink-3);
+      margin-top: 4px;
+    }
+
+    .board-card.on .cnt {
+      color: var(--brand);
+    }
+
+    .postcard .title a {
+      color: inherit;
+      text-decoration: none;
+    }
+
+    .postcard .title a:hover {
+      color: var(--brand);
+    }
+
+    .load-more {
+      width: 100%;
+      height: 42px;
+      margin-top: 14px;
+      border: 1px solid var(--line);
+      border-radius: var(--r-md);
+      background: var(--card);
+      color: var(--ink-2);
+      font-family: inherit;
+      font-size: 13px;
+      cursor: pointer;
+    }
+
+    .load-more:hover {
+      border-color: var(--brand);
+      color: var(--brand);
+    }
+
+    @media (max-width: 860px) {
+      .wrap {
+        grid-template-columns: 1fr;
+      }
+
+      .side {
+        position: static;
+        flex-direction: row;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 4px 8px;
+      }
+
+      .side .grp {
+        width: 100%;
+      }
+    }
   </style>
 </head>
 <body>
@@ -335,13 +443,14 @@
       <a href="app-center.html">应用中心</a>
       <a href="exam-lib.html">真题库</a>
       <a href="community.html" class="on">校园社区</a>
+      <a href="announcements.html">公告</a>
 
       <div class="search">
         <span class="mag" aria-hidden="true">⌕</span>
-        <input id="community-search" type="text" aria-label="搜索帖子" placeholder="搜帖子">
+        <input id="community-search" type="text" data-local-search="true" aria-label="搜索帖子" placeholder="搜帖子">
       </div>
       <button class="post" id="new-post-btn" type="button">＋ 发帖</button>
-      <button class="school" type="button">🏫 加载中… ▾</button>
+      <span class="school site-school-pill" id="school-pill">🏫 加载中…</span>
     </nav>
   </header>
 
@@ -356,6 +465,15 @@
     </aside>
 
     <main>
+      <header class="pagehead" style="display:flex;align-items:baseline;gap:10px;margin-bottom:14px;">
+        <h1 style="margin:0;font-size:22px;">校园社区</h1>
+        <span style="color:var(--ink-3);font-size:12.5px;">按版块浏览 · 游客可读，发帖/评论/点赞需登录</span>
+      </header>
+
+      <section class="board-directory" id="board-directory" aria-label="版块导航">
+        <div class="empty-state">正在加载版块…</div>
+      </section>
+
       <div class="topbar">
         <div class="tabs">
           <button class="tab on" type="button" data-sort="latest">最新</button>
@@ -367,6 +485,8 @@
       <section class="feed" id="community-feed" aria-label="帖子列表">
         <div class="empty-state">正在加载帖子…</div>
       </section>
+
+      <button class="load-more" id="load-more" type="button" hidden>加载更多</button>
     </main>
   </div>
 

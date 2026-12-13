@@ -4,6 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>管理后台登录 · 校内网 2.0 学习版</title>
+  <meta name="robots" content="noindex,nofollow">
   <link rel="stylesheet" href="assets/tokens.css">
   <link rel="stylesheet" href="assets/site.css">
   <link rel="icon" href="logo.svg" type="image/svg+xml">
@@ -15,7 +16,7 @@
     body {
       margin: 0;
       font-family: var(--font);
-      background: var(--bg);
+      background: radial-gradient(circle at 50% 0, #1E293B 0, #0F172A 55%, #020617 100%);
       color: var(--ink);
       font-size: 14px;
       line-height: 1.6;
@@ -33,12 +34,27 @@
       max-width: calc(100vw - 32px);
       background: var(--card);
       border: 1px solid var(--line);
+      border-top: 4px solid #B45309;
       border-radius: var(--r-lg);
       padding: 32px 40px;
-      box-shadow: var(--shadow);
+      box-shadow: 0 24px 70px rgba(0, 0, 0, .45);
       /* 防止内容过宽时撑破卡片 */
       box-sizing: border-box;
       margin: 24px 0;
+    }
+
+    /* 管理端标识：和普通用户登录明显区分 */
+    .admin-badge {
+      width: fit-content;
+      margin: 0 auto 12px;
+      background: #FEF3C7;
+      color: #92400E;
+      border: 1px solid #F59E0B;
+      border-radius: var(--r-pill);
+      padding: 3px 12px;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: .08em;
     }
 
     .stage-panel[hidden] {
@@ -136,7 +152,7 @@
       width: 32px;
       height: 32px;
       border-radius: var(--r-sm);
-      background: var(--brand);
+      background: #0F172A;
       color: #fff;
       display: flex;
       align-items: center;
@@ -199,7 +215,7 @@
       height: 46px;
       border: none;
       border-radius: var(--r-md);
-      background: var(--brand);
+      background: #0F172A;
       color: #fff;
       font-size: 14.5px;
       font-weight: 600;
@@ -214,7 +230,7 @@
     }
 
     .btn:hover {
-      background: var(--brand-deep);
+      background: #1E293B;
     }
 
     /* ============================================================
@@ -252,6 +268,7 @@
   <main class="card">
 
     <div class="lock" aria-hidden="true">🔐</div>
+    <div class="admin-badge">管理后台 · ADMIN</div>
     <div class="logo">
       <span class="mark" aria-hidden="true">校</span>
       校内网 2.0
@@ -289,7 +306,7 @@
         第一次登录需要「修改初始密码 + 扫码绑定腾讯身份验证器」；之后每次登录都要输入 6 位动态码。
       </div>
 
-      <p class="back"><a href="index.html">‹ 返回前台首页</a></p>
+      <p class="back"><a href="index.html">‹ 返回前台首页</a> · <a href="login.html">普通用户登录</a></p>
     </section>
 
     <!-- ========== 阶段 2：首次绑定 ========== -->

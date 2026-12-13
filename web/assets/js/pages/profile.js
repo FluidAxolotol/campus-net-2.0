@@ -8,6 +8,7 @@ import { mountSiteNav, requireLogin } from '../auth.js';
 import {
   el, mount, formatDate, timeAgo, toast, errorText,
   showError, clearMessage, setBusy, emptyState, statusLabels, statusClass,
+  confirmDialog,
 } from '../ui.js';
 
 const boardClass = {
@@ -58,6 +59,23 @@ function renderExams(exams) {
   }));
 }
 
+async function deletePost(post) {
+  const ok = await confirmDialog({
+    title: '删除帖子',
+    message: `确认删除《${post.title}》？删除后其他同学将看不到这条帖子。`,
+    confirmText: '删除',
+  });
+  if (!ok) return;
+
+  try {
+    await api.delete(`/api/posts/${post.id}`);
+    toast('帖子已删除', 'success');
+    await loadProfile();
+  } catch (error) {
+    toast(errorText(error), 'error');
+  }
+}
+
 function renderPosts(posts) {
   const container = document.querySelector('#my-posts-list');
   if (!posts.length) {
@@ -73,7 +91,16 @@ function renderPosts(posts) {
       el('span', { class: `tag ${boardClass[post.board.code] || 't-hole'}` }, post.board.name),
       el('div', { class: 'meta' },
         `${timeAgo(post.createdAt)} · 💬 ${post.commentCount} · 👍 ${post.likeCount} · ${statusLabels(post.status)}`)),
-    el('a', { class: 'op', href: 'community.html', style: 'text-decoration:none;' }, '查看 ›'),
+    el('div', { style: 'display:flex;align-items:center;gap:10px;' },
+      el('a', { class: 'op', href: `post.html?id=${post.id}`, style: 'text-decoration:none;' }, '查看 ›'),
+      post.status !== 'deleted'
+        ? el('button', {
+          type: 'button',
+          class: 'op del',
+          style: 'border:none;background:transparent;',
+          onclick: () => deletePost(post),
+        }, '删除')
+        : null),
   )));
 }
 

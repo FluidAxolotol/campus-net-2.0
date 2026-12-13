@@ -6,7 +6,8 @@
 import { api } from '../api.js';
 import { mountSiteNav, requireLogin, showLoginRequired } from '../auth.js';
 import {
-  el, mount, showError, clearMessage, setBusy, toast,
+  el, mount, showError, clearMessage, setBusy, toast, emptyState,
+  formatDate, statusLabels, statusClass,
 } from '../ui.js';
 
 let selectedFile = null;
@@ -58,7 +59,7 @@ async function onSubmit(event) {
 
   const title = document.querySelector('#title').value.trim();
   const subject = document.querySelector('#subject').value.trim();
-  const college = document.querySelector('#college').value;
+  const college = document.querySelector('#college').value.trim();
   const semester = document.querySelector('#semester').value;
   const examType = document.querySelector('#exam-type').value;
   const hasAnswer = document.querySelector('#has-answer').value;
@@ -66,6 +67,7 @@ async function onSubmit(event) {
   if (!selectedFile) return showError(errorBox, { message: '请选择文件', code: 'VALIDATION_FAILED' });
   if (title.length < 4) return showError(errorBox, { message: '标题至少 4 个字', code: 'VALIDATION_FAILED' });
   if (!subject) return showError(errorBox, { message: '请填写科目', code: 'VALIDATION_FAILED' });
+  if (!college) return showError(errorBox, { message: '请填写学院', code: 'VALIDATION_FAILED' });
 
   const formData = new FormData();
   formData.append('file', selectedFile);
@@ -101,9 +103,10 @@ async function onSubmit(event) {
     });
     successBox.append(
       el('div', { style: 'margin-top:8px;' },
-        el('a', { href: 'profile.html', style: 'color:#0F7A48;font-weight:600;' }, '去个人中心查看审核状态 ›')),
+        el('a', { href: 'profile.html#my-exams', style: 'color:#0F7A48;font-weight:600;' }, '去个人中心查看审核状态 ›')),
     );
     toast('已提交审核', 'success');
+    await loadMyUploads();
   } catch (error) {
     if (error.status === 401) return showLoginRequired('登录已过期，请重新登录');
     showError(errorBox, error);
@@ -113,9 +116,58 @@ async function onSubmit(event) {
   }
 }
 
+async function loadCollegeOptions(me) {
+  const datalist = document.querySelector('#college-options');
+  const defaults = ['计算机学院', '数学学院', '软件学院', '外国语学院'];
+  let fromServer = [];
+  try {
+    const result = await api.getRaw('/api/exams?pageSize=1');
+    fromServer = result.meta?.filters?.colleges || [];
+  } catch {
+    // 筛选项失败不影响手动填写
+  }
+
+  const values = [...new Set([...defaults, ...fromServer, me.college].filter(Boolean))];
+  datalist.replaceChildren(...values.map((value) => el('option', { value })));
+  document.querySelector('#college').value = me.college || fromServer[0] || '';
+}
+
+async function loadMyUploads() {
+  const panel = document.querySelector('#my-uploads-panel');
+  const list = document.querySelector('#my-uploads-list');
+  try {
+    const data = await api.get('/api/profile');
+    const exams = data.exams.slice(0, 5);
+    panel.hidden = false;
+
+    if (!exams.length) {
+      mount(list, emptyState('还没有上传过真题'));
+      return;
+    }
+
+    mount(list, exams.map((exam) => el(
+      'article',
+      { class: 'mini-item' },
+      el('div', { class: 't' },
+        el('b', {}, exam.title),
+        el('span', { class: 'meta' },
+          `${exam.semester} ${exam.examType} · 上传于 ${formatDate(exam.createdAt)} · 下载 ${exam.downloadCount} 次`),
+        exam.reviewNote
+          ? el('span', { class: 'meta', style: 'color:var(--danger);display:block;' }, `驳回原因：${exam.reviewNote}`)
+          : null),
+      el('span', { class: `st st-${statusClass(exam.status)}` }, statusLabels(exam.status)),
+    )));
+  } catch {
+    panel.hidden = true;
+  }
+}
+
 async function main() {
   await mountSiteNav();
-  await requireLogin('exam-upload.html');
+  const me = await requireLogin('exam-upload.html');
+  if (!me) return;
+
+  await Promise.all([loadCollegeOptions(me), loadMyUploads()]);
   document.querySelector('#file').addEventListener('change', onFileChange);
   document.querySelector('#upload-form').addEventListener('submit', onSubmit);
   document.querySelector('#upload-cancel').addEventListener('click', () => {

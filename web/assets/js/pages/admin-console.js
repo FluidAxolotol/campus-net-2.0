@@ -36,8 +36,15 @@ const ACTION_LABELS = {
   'correction.ignored': '忽略纠错',
   'reset.password': '重置用户密码',
   'reset.ignore': '忽略找回申请',
+  'app.create': '新建应用',
+  'app.update': '编辑应用',
   'app.active': '上架应用',
   'app.hidden': '下架应用',
+  'announcement.create': '新建公告',
+  'announcement.update': '编辑公告',
+  'announcement.delete': '删除公告',
+  'comment.published': '恢复评论',
+  'comment.hidden': '隐藏评论',
 };
 
 function table(headers, rows, emptyText = '暂无数据') {
@@ -85,12 +92,17 @@ function go(tab) {
   renderTab(tab);
 }
 
-function toolbarWithFilter(select, handler) {
+function toolbarWithFilter(select, handler, extra = null) {
   select.className = 'admin-filter';
   select.addEventListener('change', () => handler(select.value));
   return el('div', { class: 'admin-toolbar' },
     el('span', { class: 'admin-note' }, '筛选：'),
-    select);
+    select,
+    extra);
+}
+
+function adminButton(label, onClick) {
+  return el('button', { type: 'button', class: 'admin-btn', onclick: onClick }, label);
 }
 
 function statusSelect(options, selected) {
@@ -383,6 +395,7 @@ async function renderPosts(status = 'published') {
         post.board.name,
         post.author.displayName,
         String(post.likeCount),
+        String(post.commentCount),
         timeAgo(post.createdAt),
         pill(post.status),
         el('div', { class: 'row-actions' }, actions),
@@ -397,11 +410,238 @@ async function renderPosts(status = 'published') {
 
     mount(mainEl, panel(
       '💬 社区管理',
-      table(['帖子', '版块', '作者', '点赞', '时间', '状态', '操作'], rows, '当前状态下没有帖子'),
+      table(['帖子', '版块', '作者', '点赞', '评论', '时间', '状态', '操作'], rows, '当前状态下没有帖子'),
       { note: `共 ${result.meta.total} 条`, toolbar: toolbarWithFilter(select, renderPosts) },
     ));
   } catch (error) {
     mount(mainEl, panel('社区管理', el('div', { class: 'body-pad' }, emptyState(errorText(error)))));
+  }
+}
+
+// ---------------- 校园公告 ----------------
+async function announcementForm(item = null) {
+  return openDialog({
+    title: item ? '编辑公告' : '新建公告',
+    message: '公告正文按纯文本展示，支持换行；不会把 HTML 当页面渲染。',
+    fields: [
+      {
+        name: 'title',
+        label: '标题',
+        type: 'text',
+        value: item?.title || '',
+        placeholder: '例如：新学期校园网使用说明',
+      },
+      {
+        name: 'content',
+        label: '正文',
+        type: 'textarea',
+        rows: 8,
+        value: item?.content || '',
+        placeholder: '支持换行，最多 10000 字',
+      },
+      {
+        name: 'status',
+        label: '状态',
+        type: 'select',
+        options: [['draft', '草稿'], ['published', '发布'], ['hidden', '下线']],
+        value: item?.status || 'draft',
+      },
+      {
+        name: 'pinned',
+        label: '置顶',
+        type: 'select',
+        options: [['false', '否'], ['true', '是']],
+        value: item?.pinned ? 'true' : 'false',
+      },
+    ],
+    confirmText: item ? '保存' : '创建',
+    danger: false,
+  });
+}
+
+async function renderAnnouncements(status = 'all') {
+  setActiveTab('announcements');
+  try {
+    const result = await api.getRaw(`/api/admin/announcements?status=${status}&pageSize=50`);
+    const rows = result.data.map((item) => {
+      const actions = [
+        action('编辑', async () => {
+          const value = await announcementForm(item);
+          if (!value) return;
+          try {
+            await api.patch(`/api/admin/announcements/${item.id}`, {
+              title: value.title,
+              content: value.content,
+              status: value.status,
+              pinned: value.pinned === 'true',
+            });
+            toast('公告已更新', 'success');
+            renderAnnouncements(status);
+          } catch (error) {
+            toast(errorText(error), 'error');
+          }
+        }),
+      ];
+
+      actions.push(action(item.status === 'published' ? '下线' : '发布', async () => {
+        try {
+          await api.patch(`/api/admin/announcements/${item.id}`, {
+            status: item.status === 'published' ? 'hidden' : 'published',
+          });
+          toast(item.status === 'published' ? '公告已下线' : '公告已发布', 'success');
+          renderAnnouncements(status);
+        } catch (error) {
+          toast(errorText(error), 'error');
+        }
+      }));
+
+      actions.push(action(item.pinned ? '取消置顶' : '置顶', async () => {
+        try {
+          await api.patch(`/api/admin/announcements/${item.id}`, { pinned: !item.pinned });
+          toast(item.pinned ? '已取消置顶' : '已置顶', 'success');
+          renderAnnouncements(status);
+        } catch (error) {
+          toast(errorText(error), 'error');
+        }
+      }));
+
+      actions.push(action('删除', async () => {
+        if (!await confirmDialog({
+          title: '删除公告',
+          message: `确认永久删除《${item.title}》？日常下线请用“下线”，删除后不可恢复。`,
+          confirmText: '删除',
+        })) return;
+        try {
+          await api.delete(`/api/admin/announcements/${item.id}`);
+          toast('公告已删除', 'success');
+          renderAnnouncements(status);
+        } catch (error) {
+          toast(errorText(error), 'error');
+        }
+      }, true));
+
+      return [
+        el('div', {},
+          el('b', {}, item.pinned ? '📌 ' : '', item.title),
+          el('div', { class: 'muted' }, item.content.slice(0, 60) + (item.content.length > 60 ? '…' : ''))),
+        pill(item.status),
+        item.pinned ? '是' : '否',
+        formatDate(item.publishedAt || item.createdAt),
+        formatDate(item.updatedAt),
+        el('div', { class: 'row-actions' }, actions),
+      ];
+    });
+
+    const select = statusSelect([
+      ['all', '全部'],
+      ['draft', '草稿'],
+      ['published', '已发布'],
+      ['hidden', '已下线'],
+    ], status);
+
+    mount(mainEl, panel(
+      '📢 校园公告',
+      table(['公告', '状态', '置顶', '发布时间', '更新时间', '操作'], rows, '当前状态下没有公告'),
+      {
+        note: `共 ${result.meta.total} 条 · 首页只展示已发布公告`,
+        toolbar: toolbarWithFilter(
+          select,
+          renderAnnouncements,
+          adminButton('＋ 新建公告', async () => {
+            const value = await announcementForm();
+            if (!value) return;
+            try {
+              await api.post('/api/admin/announcements', {
+                title: value.title,
+                content: value.content,
+                status: value.status,
+                pinned: value.pinned === 'true',
+              });
+              toast('公告已创建', 'success');
+              renderAnnouncements(status);
+            } catch (error) {
+              toast(errorText(error), 'error');
+            }
+          }),
+        ),
+      },
+    ));
+  } catch (error) {
+    mount(mainEl, panel('校园公告', el('div', { class: 'body-pad' }, emptyState(errorText(error)))));
+  }
+}
+
+// ---------------- 评论管理 ----------------
+async function renderComments(status = 'published') {
+  setActiveTab('comments');
+  try {
+    const result = await api.getRaw(`/api/admin/comments?status=${status}&pageSize=50`);
+    const rows = result.data.map((comment) => {
+      const actions = [];
+
+      if (comment.status === 'published') {
+        actions.push(action('隐藏', async () => {
+          if (!await confirmDialog({
+            title: '隐藏评论',
+            message: '隐藏后前台不再显示这条评论，帖子评论数会相应减少。',
+            confirmText: '隐藏',
+          })) return;
+          try {
+            await api.post(`/api/admin/comments/${comment.id}/status`, { status: 'hidden' });
+            toast('评论已隐藏', 'success');
+            renderComments(status);
+          } catch (error) {
+            toast(errorText(error), 'error');
+          }
+        }, true));
+      }
+
+      if (comment.status === 'hidden') {
+        actions.push(action('恢复', async () => {
+          try {
+            await api.post(`/api/admin/comments/${comment.id}/status`, { status: 'published' });
+            toast('评论已恢复', 'success');
+            renderComments(status);
+          } catch (error) {
+            toast(errorText(error), 'error');
+          }
+        }));
+      }
+
+      return [
+        el('div', { class: 'detail-text' }, comment.content),
+        comment.post
+          ? el('a', {
+            href: `post.html?id=${comment.post.id}`,
+            target: '_blank',
+            rel: 'noopener',
+            style: 'color:var(--brand);text-decoration:none;',
+          }, comment.post.title)
+          : '—',
+        comment.author.displayName,
+        formatDate(comment.createdAt),
+        pill(comment.status),
+        actions.length ? el('div', { class: 'row-actions' }, actions) : el('span', { class: 'muted' }, '—'),
+      ];
+    });
+
+    const select = statusSelect([
+      ['published', '已发布'],
+      ['hidden', '已隐藏'],
+      ['deleted', '用户已删除'],
+      ['all', '全部'],
+    ], status);
+
+    mount(mainEl, panel(
+      '💬 评论管理',
+      table(['评论', '所属帖子', '作者', '时间', '状态', '操作'], rows, '当前状态下没有评论'),
+      {
+        note: `共 ${result.meta.total} 条 · 隐藏/恢复会自动维护帖子评论数`,
+        toolbar: toolbarWithFilter(select, renderComments),
+      },
+    ));
+  } catch (error) {
+    mount(mainEl, panel('评论管理', el('div', { class: 'body-pad' }, emptyState(errorText(error)))));
   }
 }
 
@@ -538,32 +778,139 @@ async function renderResets(status = 'open') {
 }
 
 // ---------------- 应用与路径 ----------------
+function stepsToText(steps) {
+  return (steps || [])
+    .map((step) => (step.hint ? `${step.title} | ${step.hint}` : step.title))
+    .join('\n');
+}
+
+function parseStepsText(text) {
+  return String(text || '')
+    .split('\n')
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .map((line) => {
+      const index = line.indexOf('|') >= 0 ? line.indexOf('|') : line.indexOf('｜');
+      if (index < 0) return { title: line, hint: '' };
+      return {
+        title: line.slice(0, index).trim(),
+        hint: line.slice(index + 1).trim(),
+      };
+    })
+    .filter((step) => step.title);
+}
+
+async function appForm(app = null) {
+  return openDialog({
+    title: app ? '编辑应用' : '新建应用',
+    message: '步骤每行一条，用「标题 | 说明」分隔，说明可以省略。',
+    fields: [
+      { name: 'title', label: '标题', type: 'text', value: app?.title || '', placeholder: '例如：空教室查询' },
+      { name: 'category', label: '分类', type: 'text', value: app?.category || '', placeholder: '例如：学习 / 生活 / 效率' },
+      { name: 'summary', label: '简介', type: 'text', value: app?.summary || '', placeholder: '一句话说明这个工具解决什么问题' },
+      { name: 'icon', label: '图标', type: 'text', value: app?.icon || '🧭', placeholder: '一个 emoji' },
+      {
+        name: 'steps',
+        label: '步骤',
+        type: 'textarea',
+        rows: 7,
+        value: stepsToText(app?.steps),
+        placeholder: '打开企业微信，进入工作台 | 手机端在底部标签栏中间\n找到目标入口',
+      },
+      {
+        name: 'status',
+        label: '状态',
+        type: 'select',
+        options: [['active', '上架'], ['hidden', '下架']],
+        value: app?.status || 'active',
+      },
+    ],
+    confirmText: app ? '保存' : '创建',
+    danger: false,
+  });
+}
+
+async function createApp() {
+  const value = await appForm();
+  if (!value) return;
+  const steps = parseStepsText(value.steps);
+  if (!steps.length) return toast('至少填写一个步骤', 'error');
+
+  try {
+    await api.post('/api/admin/apps', {
+      title: value.title,
+      category: value.category,
+      summary: value.summary,
+      icon: value.icon,
+      steps,
+      status: value.status,
+    });
+    toast('应用已创建', 'success');
+    renderApps();
+  } catch (error) {
+    toast(errorText(error), 'error');
+  }
+}
+
+async function editApp(app) {
+  const value = await appForm(app);
+  if (!value) return;
+  const steps = parseStepsText(value.steps);
+  if (!steps.length) return toast('至少填写一个步骤', 'error');
+
+  try {
+    await api.patch(`/api/admin/apps/${app.id}`, {
+      title: value.title,
+      category: value.category,
+      summary: value.summary,
+      icon: value.icon,
+      steps,
+      status: value.status,
+    });
+    toast('应用已更新', 'success');
+    renderApps();
+  } catch (error) {
+    toast(errorText(error), 'error');
+  }
+}
+
 async function renderApps() {
   setActiveTab('apps');
   try {
     const result = await api.getRaw('/api/admin/apps?pageSize=50');
-    const rows = result.data.map((app) => [
-      el('div', {}, el('b', {}, `${app.icon} ${app.title}`), el('div', { class: 'muted' }, app.summary)),
-      app.category,
-      String(app.views),
-      pill(app.status),
-      action(app.status === 'active' ? '下架' : '上架', async () => {
-        try {
-          await api.post(`/api/admin/apps/${app.id}/status`, {
-            status: app.status === 'active' ? 'hidden' : 'active',
-          });
-          toast('状态已更新', 'success');
-          renderApps();
-        } catch (error) {
-          toast(errorText(error), 'error');
-        }
-      }, app.status === 'active'),
-    ]);
+    const rows = result.data.map((app) => {
+      const actions = [
+        action('编辑', () => editApp(app)),
+        action(app.status === 'active' ? '下架' : '上架', async () => {
+          try {
+            await api.post(`/api/admin/apps/${app.id}/status`, {
+              status: app.status === 'active' ? 'hidden' : 'active',
+            });
+            toast('状态已更新', 'success');
+            renderApps();
+          } catch (error) {
+            toast(errorText(error), 'error');
+          }
+        }, app.status === 'active'),
+      ];
+
+      return [
+        el('div', {}, el('b', {}, `${app.icon} ${app.title}`), el('div', { class: 'muted' }, app.summary)),
+        app.category,
+        String(app.views),
+        pill(app.status),
+        el('div', { class: 'row-actions' }, actions),
+      ];
+    });
 
     mount(mainEl, panel(
       '🧭 应用与路径',
       table(['应用', '分类', '浏览', '状态', '操作'], rows, '还没有应用'),
-      { note: `共 ${result.meta.total} 个工具 · 下架后前台不可见` },
+      {
+        note: `共 ${result.meta.total} 个工具 · 下架后前台不可见`,
+        toolbar: el('div', { class: 'admin-toolbar' },
+          adminButton('＋ 新建应用', createApp)),
+      },
     ));
   } catch (error) {
     mount(mainEl, panel('应用与路径', el('div', { class: 'body-pad' }, emptyState(errorText(error)))));
@@ -721,6 +1068,8 @@ function renderTab(tab) {
     case 'registrations': return renderRegistrations();
     case 'exams': return renderExams();
     case 'posts': return renderPosts();
+    case 'announcements': return renderAnnouncements();
+    case 'comments': return renderComments();
     case 'corrections': return renderCorrections();
     case 'resets': return renderResets();
     case 'apps': return renderApps();
@@ -763,7 +1112,10 @@ async function main() {
 
   // 支持 #registrations 这种深链接
   const initial = location.hash.slice(1);
-  const validTabs = ['overview', 'registrations', 'exams', 'posts', 'corrections', 'resets', 'apps', 'audits', 'security'];
+  const validTabs = [
+    'overview', 'registrations', 'exams', 'posts', 'announcements', 'comments',
+    'corrections', 'resets', 'apps', 'audits', 'security',
+  ];
   const tab = validTabs.includes(initial) ? initial : 'overview';
   setActiveTab(tab);
   renderTab(tab);

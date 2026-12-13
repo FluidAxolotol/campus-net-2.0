@@ -78,6 +78,20 @@ export function formatApp(row) {
     views: Number(row.views) || 0,
     status: row.status,
     createdAt: toIso(row.created_at),
+    updatedAt: toIso(row.updated_at),
+  };
+}
+
+export function formatAnnouncement(row) {
+  return {
+    id: row.id,
+    title: row.title,
+    content: row.content,
+    pinned: Boolean(row.pinned),
+    status: row.status,
+    publishedAt: toIso(row.published_at),
+    createdAt: toIso(row.created_at),
+    updatedAt: toIso(row.updated_at),
   };
 }
 
@@ -130,6 +144,19 @@ export function formatPost(row) {
     author: {
       id: row.author_id,
       displayName: row.author_name || '匿名',
+    },
+  };
+}
+
+export function formatComment(row) {
+  return {
+    id: row.id,
+    content: row.content,
+    status: row.status,
+    createdAt: toIso(row.created_at),
+    author: {
+      id: row.author_id,
+      displayName: row.author_name || '同学',
     },
   };
 }

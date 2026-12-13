@@ -4,7 +4,18 @@
    登录入口、学校菜单、提示、弹窗、空状态、进度条等。
    ============================================================ */
 
-/* ---------- 学校切换 ---------- */
+/* ---------- 学校只读展示 ---------- */
+/* 学校在注册时绑定，前台只显示、不提供切换 */
+span.school.site-school-pill {
+  cursor: default;
+  user-select: none;
+}
+
+span.school.site-school-pill:hover {
+  border-color: var(--line);
+}
+
+/* ---------- 旧版学校切换（保留样式兼容，页面已不再使用） ---------- */
 .school-root {
   position: relative;
   display: flex;
